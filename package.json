@@ -22,7 +22,7 @@
     "pdf-lib": "1.17.1",
     "pdfjs-dist": "5.7.284",
     "pptx-vanilla-viewer": "3.7.0",
-    "superdoc": "2.18.0",
+    "superdoc": "2.43.1",
     "three": "0.186.1",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
