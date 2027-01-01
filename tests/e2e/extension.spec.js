@@ -396,3 +396,21 @@ test('unsaved work is autosaved and can be recovered after a crash', async ({ co
   await expect(third.locator('#welcomeTitle')).toHaveText('Drop a file to open it');
   await expect(third.locator('#draftBox')).toBeHidden();
 });
+
+test('a fresh install opens the welcome page, which guides the setup', async ({ context, extensionId }) => {
+  const welcomeUrl = `chrome-extension://${extensionId}/welcome.html`;
+  let page = context.pages().find((p) => p.url() === welcomeUrl);
+  if (!page) page = await context.waitForEvent('page', { predicate: (p) => p.url() === welcomeUrl, timeout: 10_000 });
+  await expect(page.locator('h1')).toHaveText('DocDrop is installed');
+  // Step 1 shows the real file-access setting (the test browser may already allow it).
+  const allowed = await page.evaluate(() => new Promise((r) => chrome.extension.isAllowedFileSchemeAccess(r)));
+  await expect(page.locator('#filesState')).toHaveText(allowed ? 'Done' : 'Not allowed yet');
+  await expect(page.locator('#openSettings')).toBeVisible({ visible: !allowed });
+  // Step 2 turns on auto-open without opening another tab.
+  const tabsBefore = context.pages().length;
+  await page.locator('#autoOpen').check({ force: true });
+  await expect(page.locator('#stepAuto')).toHaveClass(/done/);
+  await expect(page.locator('#autoLabel')).toHaveText('On');
+  expect(context.pages().length).toBe(tabsBefore);
+  if (process.env.DOCDROP_SHOTS) await page.screenshot({ path: `${process.env.DOCDROP_SHOTS}/welcome.png`, fullPage: true });
+});

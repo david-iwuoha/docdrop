@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Welcome to DocDrop</title>
+  <link rel="icon" href="/icons/icon32.png">
+</head>
+<body>
+  <main class="wrap">
+    <header class="hero">
+      <img src="/icons/icon128.png" alt="" width="72" height="72">
+      <div>
+        <h1>DocDrop is installed</h1>
+        <p>Open PDF, Word, Excel and PowerPoint files right in Chrome. Three quick steps and you're ready.</p>
+      </div>
+    </header>
+
+    <ol class="steps">
+      <li class="step" id="stepFiles">
+        <span class="mark" aria-hidden="true">1</span>
+        <div class="body">
+          <h2>Let DocDrop open files on your computer</h2>
+          <p>Chrome keeps this off for every extension until you allow it. Without it, downloads can't open by themselves.</p>
+          <ol class="how">
+            <li>Click <b>Open DocDrop settings</b>.</li>
+            <li>Scroll down and switch on <b>Allow access to file URLs</b>.</li>
+            <li>Come back to this tab. This step ticks itself off.</li>
+          </ol>
+          <div class="row">
+            <button type="button" class="primary" id="openSettings">Open DocDrop settings</button>
+            <span class="state" id="filesState" role="status">Not allowed yet</span>
+          </div>
+        </div>
+      </li>
+
+      <li class="step" id="stepAuto">
+        <span class="mark" aria-hidden="true">2</span>
+        <div class="body">
+          <h2>Open downloads automatically</h2>
+          <p>When this is on, a document you download opens in a DocDrop tab as soon as it finishes.</p>
+          <label class="toggle">
+            <input type="checkbox" id="autoOpen">
+            <span class="track" aria-hidden="true"></span>
+            <span id="autoLabel">Off</span>
+          </label>
+        </div>
+      </li>
+
+      <li class="step" id="stepPin">
+        <span class="mark" aria-hidden="true">3</span>
+        <div class="body">
+          <h2>Pin DocDrop to your toolbar</h2>
+          <p>Click the puzzle piece icon at the top right of Chrome, then the pin next to <b>DocDrop</b>. Its button gives you the on/off switch, recent files and <b>Edit the PDF in this tab</b>.</p>
+        </div>
+      </li>
+    </ol>
+
+    <section class="try">
+      <h2>Try it</h2>
+      <p>Open DocDrop and drag any document onto it, straight from Chrome's downloads list or a folder.</p>
+      <button type="button" class="primary big" id="openDocDrop">Open DocDrop</button>
+    </section>
+
+    <section class="facts" aria-label="About DocDrop">
+      <div><h3>Private</h3><p>Files are opened and saved only on your computer. Nothing is uploaded.</p></div>
+      <div><h3>Safe to edit</h3><p>Before a file is overwritten, the old version is kept for 7 days, and unsaved work is autosaved.</p></div>
+      <div><h3>Free and open source</h3><p>Licensed under AGPL-3.0. The source code is on GitHub.</p></div>
+    </section>
+
+    <footer>Created by Dave</footer>
+  </main>
+  <script type="module" src="./welcome/welcome.js"></script>
+</body>
+</html>
