@@ -1,6 +1,7 @@
 // End-to-end tests: load the built extension (dist/) into Chromium and use it.
 import { test as base, expect, chromium } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { makePdf, makeXlsx, makeDocx, makeZipBomb } from './fixtures.js';
 
 const dist = fileURLToPath(new URL('../../dist', import.meta.url));
@@ -213,4 +214,86 @@ test('the discard dialog protects unsaved changes', async ({ viewer }) => {
   await dialog.getByRole('button', { name: 'Keep editing' }).click();
   await expect(dialog).toBeHidden();
   await expect(viewer.locator('#unsaved')).toBeVisible();
+});
+
+// ---------------------------------------------------------------- PDF editing with rare fonts
+
+const rareFontsPdf = readFileSync(new URL('./files/rare-fonts.pdf', import.meta.url));
+const A4_HEIGHT = 841.89;
+
+// Clicks a point given in PDF units (from the bottom-left of the page).
+async function clickPdfPoint(page, pageIndex, x, y) {
+  const zoom = parseInt(await page.locator('#zoomReset').innerText(), 10) / 100;
+  const s = zoom * (96 / 72);
+  await page.locator('.pdf-page').nth(pageIndex).click({ position: { x: x * s, y: (A4_HEIGHT - y) * s } });
+}
+
+async function savedPdfText(page, name) {
+  const b64 = await page.evaluate(async (name) => {
+    const root = await navigator.storage.getDirectory();
+    const buf = new Uint8Array(await (await (await root.getFileHandle(name)).getFile()).arrayBuffer());
+    let s = '';
+    for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+    return btoa(s);
+  }, name);
+  if (process.env.DOCDROP_DUMP) (await import('node:fs')).writeFileSync(process.env.DOCDROP_DUMP, Buffer.from(b64, 'base64'));
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(Buffer.from(b64, 'base64')), isEvalSupported: false, fontExtraProperties: true }).promise;
+  const p1 = await doc.getPage(1);
+  const tc = await p1.getTextContent();
+  await p1.getOperatorList();
+  return tc.items.map((it) => ({ str: it.str, font: p1.commonObjs.get(it.fontName).name || '' }));
+}
+
+test('PDFs open at 100% instead of zooming in', async ({ viewer }) => {
+  await dropFile(viewer, 'rare-fonts.pdf', rareFontsPdf, 'application/pdf');
+  await expect(viewer.locator('.pdf-page')).toHaveCount(4);
+  await expect(viewer.locator('#zoomReset')).toHaveText('100%');
+});
+
+test('editing existing text keeps the PDF\'s own rare font and colour', async ({ viewer }) => {
+  await openViaPicker(viewer, 'rare-fonts.pdf', rareFontsPdf);
+  await expect(viewer.locator('.pdf-page canvas').first()).toBeVisible();
+  await viewer.locator('#editBtn').click();
+  await viewer.locator('[data-tool="edit"]').click();
+
+  // "Pending" (Cardo, 13 pt) sits at x=180, baseline y=508.9 on page 1.
+  await clickPdfPoint(viewer, 0, 190, 512);
+  const box = viewer.locator('.pdf-replace').first();
+  await expect(box).toHaveText('Pending');
+  expect(await box.evaluate((el) => el.style.fontFamily)).toContain('dd-pdf-');
+  await viewer.keyboard.type('Approved');
+  await expect(box).toHaveText('Approved');
+
+  // The teal line keeps its colour.
+  await clickPdfPoint(viewer, 0, 80, 384);
+  const teal = viewer.locator('.pdf-replace').nth(1);
+  await expect(teal).toContainText('teal');
+  const colour = await teal.evaluate((el) => getComputedStyle(el).color);
+  const [r, g, b] = colour.match(/\d+/g).map(Number);
+  expect(g).toBeGreaterThan(r + 40); // greenish blue, not black
+  expect(b).toBeGreaterThan(r + 30);
+
+  await viewer.locator('.pdf-page').first().click({ position: { x: 20, y: 20 } });
+  await viewer.locator('#saveBtn').click();
+  await expect(viewer.locator('#status')).toContainText('Saved');
+  await expect(viewer.locator('#status')).not.toContainText('similar font');
+
+  // The saved file has the new word, written in Cardo, and the old word is gone.
+  const items = await savedPdfText(viewer, 'rare-fonts.pdf');
+  const words = items.filter((i) => !i.str.includes('try Edit')); // skip the grey hint label
+  const approved = words.find((i) => i.str.trim() === 'Approved');
+  expect(approved, 'Approved should be in the saved PDF').toBeTruthy();
+  expect(approved.font).toContain('Cardo');
+  expect(words.some((i) => i.str.includes('Pending'))).toBe(false);
+});
+
+test('the Home button goes back to the start page', async ({ viewer }) => {
+  await expect(viewer.locator('#homeBtn')).toBeHidden();
+  await dropFile(viewer, 'budget.xlsx', await makeXlsx());
+  await expect(viewer.locator('.grid')).toBeVisible();
+  await viewer.locator('#homeBtn').click();
+  await expect(viewer.locator('#welcomeTitle')).toHaveText('Drop a file to open it');
+  await expect(viewer.locator('#recentList')).toContainText('budget.xlsx');
+  await expect(viewer.locator('#homeBtn')).toBeHidden();
 });

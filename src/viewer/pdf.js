@@ -40,12 +40,23 @@ function hexToRgb01(hex) {
   return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 }
 
+const SERIF_NAMES = /times|serif|roman|georgia|garamond|cambria|caladea|cardo|baskerville|caslon|crimson|minion|palatino|book|bodoni|didot|merriweather|lora|playfair|gelasio|bitter|charter|century|schoolbook|libre ?baskerville|pt ?serif|source ?serif|tinos/;
+const MONO_NAMES = /courier|mono|consol|menlo|cousine|inconsolata|anonymous/;
+const HEAVY_NAMES = /bold|black|heavy|semibold|demi|extrabold|ultra|anton|impact|bebas|oswald|league ?gothic|archivo ?black/;
+
+// Picks the closest standard PDF font, used only when the PDF's own font can't be reused.
 function guessFont(item, page) {
-  let name = '';
-  try { name = page.commonObjs.get(item.fontName)?.name || ''; } catch { /* font not loaded yet */ }
+  let f = null;
+  try { f = page.commonObjs.get(item.fontName); } catch { /* font not loaded yet */ }
+  const name = (f?.name || '').replace(/^[A-Z]{6}\+/, '');
   const fam = `${item.family || ''} ${name}`.toLowerCase();
-  const font = /courier|mono/.test(fam) ? 'mono' : /times|serif|roman|georgia|garamond|cambria/.test(fam) && !/sans/.test(fam) ? 'serif' : 'sans';
-  return { font, bold: /bold|black|heavy|semibold|demi/i.test(name), italic: /italic|oblique/i.test(name) };
+  const font = f?.isMonospace || MONO_NAMES.test(fam) ? 'mono'
+    : f?.isSerifFont || (SERIF_NAMES.test(fam) && !/sans/.test(fam)) ? 'serif' : 'sans';
+  return { font, bold: !!(f?.bold || f?.black) || HEAVY_NAMES.test(name.toLowerCase()), italic: !!f?.italic || /italic|oblique/i.test(name) };
+}
+
+function toHex(r, g, b) {
+  return '#' + [r, g, b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
 }
 
 export class PdfView {
@@ -69,6 +80,7 @@ export class PdfView {
     this.formValues = new Map();
     this.formMeta = new Map();
     this.formChanged = new Set();
+    this.pdfFonts = new Map(); // the PDF's own fonts, reused when editing existing text
     this.undoStack = [];
     this.redoStack = [];
     this.hits = [];
@@ -94,7 +106,8 @@ export class PdfView {
     this.buildShell();
     this.buildToolbar();
     await Promise.all(this.pages.map((p) => this.pdfPage(p)));
-    this.zoom = this.fitZoom();
+    // Open at 100%, or smaller if the page is wider than the window.
+    this.zoom = Math.min(1, this.fitZoom());
     this.layoutPages();
     this.renderThumbs();
   }
@@ -103,6 +116,7 @@ export class PdfView {
     const task = pdfjsLib.getDocument({
       data: bytes.slice(),
       isEvalSupported: false, // never compile PDF fonts into code (CVE-2024-4367)
+      fontExtraProperties: true, // keep each font's file so edits can reuse it
       enableXfa: false,
       cMapUrl: chrome.runtime.getURL('pdfjs/cmaps/'),
       cMapPacked: true,
@@ -404,12 +418,7 @@ export class PdfView {
     const isText = o.type === 'text' || o.type === 'replace';
     const f = this.place(el, o, vp, !isText);
     if (isText) {
-      const F = FONTS[o.font] || FONTS.sans;
-      el.style.fontFamily = F.css;
-      el.style.fontSize = o.size * f.k + 'px';
-      el.style.fontWeight = o.bold ? '700' : '400';
-      el.style.fontStyle = o.italic ? 'italic' : 'normal';
-      el.style.color = o.color;
+      this.styleText(el, o, f.k);
       el.textContent = o.text;
       el.contentEditable = this.editing ? 'plaintext-only' : 'false';
       el.spellcheck = false;
@@ -514,10 +523,7 @@ export class PdfView {
     const isText = o.type === 'text' || o.type === 'replace';
     const f = this.place(el, o, pe.vp, !isText);
     if (isText) {
-      el.style.fontFamily = (FONTS[o.font] || FONTS.sans).css;
-      el.style.fontSize = o.size * f.k + 'px';
-      el.style.fontWeight = o.bold ? '700' : '400';
-      el.style.color = o.color;
+      this.styleText(el, o, f.k);
     } else if (o.type === 'highlight') el.style.background = o.color;
     else if (o.type === 'box') el.style.border = `${Math.max(1, o.stroke * f.k)}px solid ${o.color}`;
   }
@@ -614,8 +620,19 @@ export class PdfView {
       this.pushUndo();
       if ('color' in change) o.color = change.color;
       if (o.type === 'text' || o.type === 'replace') {
+        if (('font' in change || 'bold' in change) && o.ofont) {
+          // Choosing another font or bold switches away from the PDF's own font;
+          // keep the text sitting on the same baseline.
+          const dn = downOf(o.angle), oldBase = o.base ?? FONTS[o.font].base;
+          const bx = o.x + dn.x * oldBase * o.size, by = o.y + dn.y * oldBase * o.size;
+          o.ofont = null;
+          if ('font' in change) o.font = change.font;
+          o.base = FONTS[o.font].base;
+          o.x = bx - dn.x * o.base * o.size;
+          o.y = by - dn.y * o.base * o.size;
+        }
         if ('size' in change) o.size = change.size;
-        if ('font' in change) o.font = change.font;
+        if ('font' in change) { o.font = change.font; if (!o.ofont) o.base = FONTS[o.font].base; }
         if ('bold' in change) o.bold = change.bold;
       } else if ((o.type === 'box' || o.type === 'ink') && 'size' in change) {
         o.stroke = Math.max(0.5, change.size / 6);
@@ -854,18 +871,103 @@ export class PdfView {
     if (existing) { this.select(existing.id); this.objElById(existing.id)?.focus(); return; }
     const it = items[hitIdx];
     const g = guessFont(it, c.page);
-    const base = FONTS[g.font].base;
+    const own = await this.originalFont(c.page, it.fontName);
+    const base = own ? own.base : FONTS[g.font].base;
     const dn = downOf(it.angle);
+    const mask = this.sampleBackground(at.pe, it);
     this.pushUndo();
     this.addObject({
       id: newId(), type: 'replace', pageId: at.id, item: hitIdx,
       x: it.origin.x - dn.x * base * it.size, y: it.origin.y - dn.y * base * it.size,
       angle: it.angle, w: it.w, h: it.size * 1.2,
-      text: it.str, size: Math.round(it.size * 10) / 10, font: g.font, bold: g.bold, italic: g.italic, color: '#000000',
+      text: it.str, size: Math.round(it.size * 10) / 10, font: g.font, bold: g.bold, italic: g.italic,
+      color: this.sampleTextColor(at.pe, it, mask),
+      ofont: own ? own.key : null, base,
       redact: { x: it.x, y: it.y, w: it.w, h: it.h, angle: it.angle },
-      mask: this.sampleBackground(at.pe, it)
+      mask
     }, { focus: true });
-    this.onStatus('Type to change the text. Click outside when you are done.');
+    this.onStatus(own
+      ? 'Type to change the text. It keeps the PDF\'s own font. Click outside when you are done.'
+      : 'Type to change the text. Click outside when you are done.');
+  }
+
+  // Loads the PDF's own font for this text, so edits match the original exactly.
+  async originalFont(page, fontName) {
+    let f;
+    try { f = page.commonObjs.get(fontName); } catch { return null; }
+    if (!f?.data || f.data.length < 100) return null;
+    const key = f.loadedName || fontName;
+    if (this.pdfFonts.has(key)) return this.pdfFonts.get(key);
+    try {
+      const bytes = new Uint8Array(f.data);
+      const { default: fontkit } = await import('@pdf-lib/fontkit');
+      const fk = fontkit.create(bytes);
+      const upm = fk.unitsPerEm || 1000;
+      const asc = fk.ascent / upm, desc = Math.abs(fk.descent) / upm;
+      if (!(asc > 0) || !(asc + desc < 3)) return null;
+      const css = 'dd-pdf-' + (this.pdfFonts.size + 1) + '-' + Math.random().toString(36).slice(2, 7);
+      const face = new FontFace(css, bytes);
+      await face.load();
+      document.fonts.add(face);
+      const space = fk.hasGlyphForCodePoint(32) ? fk.glyphForCodePoint(32).advanceWidth / upm : 0.25;
+      const entry = { key, css, bytes, fk, face, base: (1.2 - (asc + desc)) / 2 + asc, space, name: (f.name || '').replace(/^[A-Z]{6}\+/, '') };
+      this.pdfFonts.set(key, entry);
+      return entry;
+    } catch (e) {
+      console.warn('DocDrop: could not reuse the PDF font', e);
+      return null;
+    }
+  }
+
+  // True if the PDF's own font has every letter in the text (spaces are placed separately).
+  ownFontCovers(o) {
+    const own = o.ofont && this.pdfFonts.get(o.ofont);
+    if (!own) return false;
+    return [...o.text].every((ch) => ch === ' ' || ch === '\n' || own.fk.hasGlyphForCodePoint(ch.codePointAt(0)));
+  }
+
+  styleText(el, o, k) {
+    const F = FONTS[o.font] || FONTS.sans;
+    const own = o.ofont && this.pdfFonts.get(o.ofont);
+    if (own) {
+      // The font file already is bold or italic, so no extra styling on top.
+      el.style.fontFamily = `"${own.css}", ${F.css}`;
+      el.style.fontWeight = '400';
+      el.style.fontStyle = 'normal';
+    } else {
+      el.style.fontFamily = F.css;
+      el.style.fontWeight = o.bold ? '700' : '400';
+      el.style.fontStyle = o.italic ? 'italic' : 'normal';
+    }
+    el.style.fontSize = o.size * k + 'px';
+    el.style.color = o.color;
+  }
+
+  // Finds the text's colour: the pixel in its box that differs most from the background.
+  sampleTextColor(pe, it, mask) {
+    try {
+      const bg = (/rgb\((\d+), (\d+), (\d+)\)/.exec(mask) || [0, 255, 255, 255]).slice(1).map(Number);
+      const f = this.screenFrame(it, pe.vp);
+      const d = dirOf(f.theta);
+      const w = Math.max(1, it.w * f.k), h = Math.max(1, it.h * f.k);
+      // Axis-aligned box around the (possibly rotated) text.
+      const xs = [0, w * d.x, -h * d.y, w * d.x - h * d.y].map((v) => f.left + v);
+      const ys = [0, w * d.y, h * d.x, w * d.y + h * d.x].map((v) => f.top + v);
+      const x0 = Math.max(0, Math.floor(Math.min(...xs) * pe.out)), y0 = Math.max(0, Math.floor(Math.min(...ys) * pe.out));
+      const x1 = Math.min(pe.canvas.width, Math.ceil(Math.max(...xs) * pe.out)), y1 = Math.min(pe.canvas.height, Math.ceil(Math.max(...ys) * pe.out));
+      if (x1 <= x0 || y1 <= y0) return '#000000';
+      const { data } = pe.canvas.getContext('2d').getImageData(x0, y0, x1 - x0, y1 - y0);
+      let best = 0, pick = [0, 0, 0];
+      for (let i = 0; i < data.length; i += 4) {
+        const dist = Math.abs(data[i] - bg[0]) + Math.abs(data[i + 1] - bg[1]) + Math.abs(data[i + 2] - bg[2]);
+        if (dist > best) { best = dist; pick = [data[i], data[i + 1], data[i + 2]]; }
+      }
+      if (best < 60) return '#000000';
+      // Near-black text is treated as pure black, the common case.
+      return pick[0] + pick[1] + pick[2] < 90 ? '#000000' : toHex(...pick);
+    } catch {
+      return '#000000';
+    }
   }
 
   textItemAt(items, u) {
@@ -1368,6 +1470,25 @@ export class PdfView {
       if (!fonts.has(key)) fonts.set(key, await doc.embedFont(StandardFonts[key]));
       return fonts.get(key);
     };
+    // The PDF's own fonts, embedded again so edits match the original text.
+    const ownFonts = new Map();
+    let fontkitReady = false;
+    const ownFontFor = async (o) => {
+      if (!this.ownFontCovers(o)) return null;
+      const own = this.pdfFonts.get(o.ofont);
+      if (!ownFonts.has(own.key)) {
+        try {
+          if (!fontkitReady) { doc.registerFontkit((await import('@pdf-lib/fontkit')).default); fontkitReady = true; }
+          ownFonts.set(own.key, await doc.embedFont(own.bytes, { subset: false }));
+        } catch (e) {
+          console.warn('DocDrop: could not embed the PDF font', e);
+          ownFonts.set(own.key, null);
+        }
+      }
+      const font = ownFonts.get(own.key);
+      return font ? { font, space: own.space } : null;
+    };
+    let similarFont = 0;
     const embedded = new Map();
     let replacedChars = 0;
     const clean = (font, line) => [...line].map((ch) => {
@@ -1392,12 +1513,27 @@ export class PdfView {
         const dn = downOf(o.angle);
         if (o.type === 'text' || o.type === 'replace') {
           if (!o.text) continue;
-          const font = await fontFor(o);
-          const base = (FONTS[o.font] || FONTS.sans).base;
+          const own = o.ofont ? await ownFontFor(o) : null;
+          if (o.ofont && !own) similarFont++;
+          const font = own ? own.font : await fontFor(o);
+          const base = own ? o.base : (FONTS[o.font] || FONTS.sans).base;
+          const d = dirOf(o.angle);
           o.text.split('\n').forEach((line, i) => {
             if (!line) return;
             const off = (base + 1.2 * i) * o.size;
-            page.drawText(clean(font, line), { x: o.x + dn.x * off, y: o.y + dn.y * off, size: o.size, font, color, rotate: rot });
+            const x0 = o.x + dn.x * off, y0 = o.y + dn.y * off;
+            if (!own) {
+              page.drawText(clean(font, line), { x: x0, y: y0, size: o.size, font, color, rotate: rot });
+              return;
+            }
+            // Subset fonts often leave out the space, so place each word ourselves.
+            let along = 0;
+            for (const part of line.split(/( +)/)) {
+              if (!part) continue;
+              if (part[0] === ' ') { along += part.length * own.space * o.size; continue; }
+              page.drawText(part, { x: x0 + d.x * along, y: y0 + d.y * along, size: o.size, font, color, rotate: rot });
+              along += font.widthOfTextAtSize(part, o.size);
+            }
           });
           continue;
         }
@@ -1422,6 +1558,7 @@ export class PdfView {
     if (deleted) out = await this.compact(out); // drop the deleted pages' contents from the file
 
     const notes = [];
+    if (similarFont) notes.push(`${similarFont} edit(s) used a similar font because the original font does not include every letter you typed`);
     if (replacedChars) notes.push(`${replacedChars} character(s) are not supported by the PDF's standard fonts and were replaced`);
     if (formProblems) notes.push(`${formProblems} form field(s) could not be saved`);
     if (notes.length) this.onStatus('Saved, but ' + notes.join(', and ') + '.');

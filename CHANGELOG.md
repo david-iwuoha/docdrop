@@ -11,6 +11,11 @@ Safety and stability release, getting DocDrop ready for the Chrome Web Store.
 - **Links inside documents** only open after you confirm, and dangerous link types (`javascript:`, `file:`, `chrome:` and others) are blocked.
 - **Stricter security policy** for the extension's pages, and the background worker now accepts commands only from DocDrop's own pages.
 - **Recent files privacy.** New switch in the popup to stop remembering recent files; entries older than 30 days are removed automatically.
+- **PDF text edits now keep the PDF's own font.** When you change existing text, DocDrop reuses the font embedded in the PDF (even rare fonts), so edits match the surrounding text. If the font is missing a letter you typed, it falls back to the closest standard font and tells you.
+- **PDF text edits keep their colour** instead of turning black.
+- Better matching of serif, monospace and heavy fonts when the original font can't be reused.
+- **PDFs open at 100%** (or smaller if the page is wider than the window) instead of zooming to fit the width.
+- **Home button** to go back to the start page with recent files and backups.
 - In-app dialogs replace the browser's pop-ups for discarding changes, PDF passwords and renaming sheets.
 - Every library is pinned to an exact version, so each build uses the same code.
 - Tests: 25 unit tests, plus end-to-end tests that load the real extension in Chromium, open PDF, Word and Excel files, and fail if DocDrop contacts the internet.

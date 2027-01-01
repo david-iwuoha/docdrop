@@ -16,6 +16,7 @@
     "package": "npm run build && npm run check:dist && cd dist && zip -qr ../docdrop-v$npm_package_version.zip . && echo \"Created docdrop-v$npm_package_version.zip\""
   },
   "dependencies": {
+    "@pdf-lib/fontkit": "1.1.1",
     "exceljs": "4.4.0",
     "mupdf": "1.28.1",
     "pdf-lib": "1.17.1",

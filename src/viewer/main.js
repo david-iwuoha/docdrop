@@ -66,6 +66,7 @@ function updateChrome() {
   $('saveAsBtn').hidden = !editable || !(state.editing || state.dirty);
   $('presentBtn').hidden = k !== 'slides';
   $('printBtn').hidden = !k;
+  $('homeBtn').hidden = !k;
   $('docToolbarWrap').hidden = !(k === 'doc' && state.editing);
   $('pdfToolbar').hidden = k !== 'pdf';
   $('formulaBar').hidden = k !== 'sheet';
@@ -413,6 +414,16 @@ async function openPicker() {
   }
 }
 
+async function goHome() {
+  if (!(await confirmDiscard())) return;
+  teardown();
+  state.name = '';
+  history.replaceState(null, '', location.pathname); // drop ?path= so a reload stays here
+  updateChrome();
+  welcome();
+}
+
+$('homeBtn').onclick = goHome;
 $('openBtn').onclick = openPicker;
 $('welcomeOpen').onclick = openPicker;
 $('editBtn').onclick = toggleEdit;
