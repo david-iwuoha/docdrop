@@ -1,8 +1,8 @@
 // One small IndexedDB database inside the extension, kept only on this computer.
-// Version 2 adds the "backups" store next to "recent".
+// Version 2 added "backups"; version 3 adds "drafts" (autosaved unsaved work).
 const DB_NAME = 'docdrop';
-const VERSION = 2;
-const STORES = ['recent', 'backups'];
+const VERSION = 3;
+const STORES = ['recent', 'backups', 'drafts'];
 
 function openDb() {
   return new Promise((resolve, reject) => {

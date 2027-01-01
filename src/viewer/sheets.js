@@ -3,10 +3,13 @@
 import ExcelJS from 'exceljs';
 import * as XLSX from 'xlsx';
 import { ask } from './dialog.js';
+import { normalizeComments, withoutComments } from './xlsx-repair.js';
 
-const MAX_CELLS = 250000;
-const MAX_ROWS = 10000;
+// Only the rows on screen are drawn, so very large sheets stay fast.
+const MAX_ROWS = 200000;
 const MAX_COLS = 300;
+const DEFAULT_ROW_PX = 21;
+const OVERSCAN = 30; // extra rows drawn above and below the visible ones
 
 const DEFAULT_THEME = ['FFFFFF', '000000', 'E7E6E6', '44546A', '4472C4', 'ED7D31', 'A5A5A5', 'FFC000', '5B9BD5', '70AD47', '0563C1', '954F72'];
 
@@ -210,19 +213,40 @@ export class SheetView {
     this.name = name;
     this.ext = extOf(name);
     this.convertedFrom = null;
-    const wb = new ExcelJS.Workbook();
+    let wb = new ExcelJS.Workbook();
 
     const viaSheetJS = () => {
       const src = XLSX.read(buf, { type: 'array', cellDates: true, cellStyles: true });
       return XLSX.write(src, { bookType: 'xlsx', type: 'array' });
     };
 
+    this.lost = []; // parts of the file that won't survive saving, added to the risks
     if (this.ext === 'xlsx' || this.ext === 'xlsm') {
-      try {
-        await wb.xlsx.load(buf);
-      } catch (err) {
-        console.warn('DocDrop: ExcelJS could not read this file, using SheetJS instead', err);
+      const attempts = [
+        async () => buf,
+        async () => normalizeComments(buf),
+        async () => { const b = await withoutComments(buf); if (b) this.lost.push('comments'); return b; }
+      ];
+      let loaded = false;
+      for (const attempt of attempts) {
+        let bytes = null;
+        try { bytes = await attempt(); } catch { bytes = null; }
+        if (!bytes) continue;
+        try {
+          const fresh = new ExcelJS.Workbook();
+          await fresh.xlsx.load(bytes);
+          wb = fresh;
+          loaded = true;
+          break;
+        } catch (err) {
+          console.warn('DocDrop: ExcelJS could not read this version of the file', err);
+          this.lost = [];
+        }
+      }
+      if (!loaded) {
+        wb = new ExcelJS.Workbook();
         await wb.xlsx.load(viaSheetJS());
+        this.lost = ['formatting'];
         this.onStatus('Some formatting could not be read from this file.');
       }
       if (this.ext === 'xlsm') this.convertedFrom = 'xlsm';
@@ -330,11 +354,20 @@ export class SheetView {
     for (const m of this.mergeList) { rows = Math.max(rows, m.bottom); cols = Math.max(cols, m.right); }
     // A little empty space to type into, like a real spreadsheet.
     if (this.editing) { rows += 20; cols += 5; }
+    const fullRows = rows, fullCols = cols;
     cols = Math.min(cols, MAX_COLS);
-    rows = Math.min(rows, MAX_ROWS, Math.floor(MAX_CELLS / cols));
+    rows = Math.min(rows, MAX_ROWS);
     this.rows = rows;
     this.cols = cols;
-    const truncated = rows < (ws.rowCount || 0) || cols < (ws.columnCount || 0);
+    const truncated = rows < fullRows - (this.editing ? 20 : 0) || cols < fullCols - (this.editing ? 5 : 0);
+
+    // Estimated row heights, corrected as rows are drawn and measured.
+    this.heights = new Float64Array(rows + 1);
+    for (let r = 1; r <= rows; r++) {
+      const row = ws.findRow(r);
+      this.heights[r] = row?.hidden ? 0 : row?.height ? Math.round(row.height * 4 / 3) + 1 : DEFAULT_ROW_PX;
+    }
+    this.updateOffsets();
 
     const defaultW = ws.properties?.defaultColWidth || 8.43;
     const colgroup = ['<col class="rh">'];
@@ -346,34 +379,106 @@ export class SheetView {
       headCells.push(`<th class="ch${col.hidden ? ' hid' : ''}" data-c="${c}">${colLetter(c)}</th>`);
     }
 
-    const body = [];
-    for (let r = 1; r <= rows; r++) {
-      const row = ws.findRow(r); // findRow/findCell never create empty rows in the file
-      const h = row?.height ? ` style="height:${Math.round(row.height * 4 / 3)}px"` : '';
-      const cells = [`<th class="rn" data-r="${r}">${r}</th>`];
-      for (let c = 1; c <= cols; c++) {
-        const key = r + ',' + c;
-        if (this.mergeCovered.has(key)) continue;
-        const cell = row?.findCell(c);
-        const m = this.mergeMasters.get(key);
-        const span = m ? `${m.rs > 1 ? ` rowspan="${Math.min(m.rs, rows - r + 1)}"` : ''}${m.cs > 1 ? ` colspan="${Math.min(m.cs, cols - c + 1)}"` : ''}` : '';
-        if (!cell) { cells.push(`<td data-r="${r}" data-c="${c}"${span}></td>`); continue; }
-        const style = cell.style && Object.keys(cell.style).length ? this.cellStyle(cell) : '';
-        const cls = isNumeric(cell) ? ' class="num"' : '';
-        cells.push(`<td data-r="${r}" data-c="${c}"${span}${cls}${style ? ` style="${esc(style)}"` : ''}>${esc(displayText(cell))}</td>`);
-      }
-      body.push(`<tr${h}${row?.hidden ? ' class="hid"' : ''}>${cells.join('')}</tr>`);
-    }
-
     this.host.innerHTML =
-      `<div class="grid-wrap" tabindex="0"><table class="grid"><colgroup>${colgroup.join('')}</colgroup>` +
-      `<thead><tr>${headCells.join('')}</tr></thead><tbody>${body.join('')}</tbody></table></div>`;
+      `<div class="grid-wrap" tabindex="0" role="grid" aria-label="Spreadsheet" aria-rowcount="${rows}" aria-colcount="${cols}">` +
+      `<table class="grid"><colgroup>${colgroup.join('')}</colgroup>` +
+      `<thead><tr>${headCells.join('')}</tr></thead><tbody></tbody></table></div>`;
     this.wrap = this.host.firstElementChild;
     this.table = this.wrap.firstElementChild;
+    this.tbody = this.table.tBodies[0];
     this.table.style.zoom = this.zoom;
+    this.rendered = { start: 0, end: -1 };
+    let frame = 0;
+    this.wrap.addEventListener('scroll', () => {
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; this.renderWindow(); });
+    }, { passive: true });
+    this.renderWindow(true);
     if (truncated) this.onStatus(`Large sheet: showing the first ${rows.toLocaleString()} rows and ${cols} columns.`);
     this.select(Math.min(this.sel.r, rows), Math.min(this.sel.c, cols), false);
     this.highlightTabs();
+  }
+
+  updateOffsets() {
+    // offsets[r] = distance from the top of row 1 to the top of row r.
+    const n = this.rows;
+    if (!this.offsets || this.offsets.length !== n + 2) this.offsets = new Float64Array(n + 2);
+    this.offsets[1] = 0;
+    for (let r = 1; r <= n; r++) this.offsets[r + 1] = this.offsets[r] + this.heights[r];
+  }
+
+  rowAtOffset(y) {
+    let lo = 1, hi = this.rows;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (this.offsets[mid] <= y) lo = mid; else hi = mid - 1;
+    }
+    return lo;
+  }
+
+  // Draws the rows that are on screen (plus a margin), with spacers for the rest.
+  renderWindow(force = false) {
+    if (!this.tbody) return;
+    const head = this.table.tHead?.offsetHeight || 23;
+    const top = Math.max(0, this.wrap.scrollTop / this.zoom - head);
+    const view = this.wrap.clientHeight / this.zoom;
+    const first = this.rowAtOffset(top);
+    const last = this.rowAtOffset(top + view);
+    if (!force && first - OVERSCAN / 3 >= this.rendered.start && last + OVERSCAN / 3 <= this.rendered.end) return;
+
+    let start = Math.max(1, first - OVERSCAN);
+    const end = Math.min(this.rows, last + OVERSCAN);
+    // A merged cell that starts above the window must still be drawn.
+    for (const m of this.mergeList) if (m.top < start && m.bottom >= start) start = Math.min(start, m.top);
+
+    const html = [];
+    const spacer = (h) => `<tr class="spacer" aria-hidden="true"><td colspan="${this.cols + 1}" style="height:${h}px"></td></tr>`;
+    if (this.offsets[start] > 0) html.push(spacer(this.offsets[start]));
+    for (let r = start; r <= end; r++) html.push(this.rowHtml(r, end));
+    const below = this.offsets[this.rows + 1] - this.offsets[end + 1];
+    if (below > 0) html.push(spacer(below));
+    this.tbody.innerHTML = html.join('');
+    this.rendered = { start, end };
+
+    // Measure the drawn rows and correct the estimates (wrapped text, big fonts).
+    let changed = false;
+    for (const tr of this.tbody.rows) {
+      const r = Number(tr.dataset.r);
+      if (!r) continue;
+      const h = tr.offsetHeight;
+      if (h && Math.abs(h - this.heights[r]) > 0.5) { this.heights[r] = h; changed = true; }
+    }
+    if (changed) this.updateOffsets();
+
+    const td = this.tdAt(this.sel.r, this.sel.c);
+    td?.classList.add('sel');
+    this.table.querySelector(`th.rn[data-r="${this.sel.r}"]`)?.classList.add('hl');
+  }
+
+  rowHtml(r, end) {
+    const ws = this.ws;
+    const row = ws.findRow(r); // findRow/findCell never create empty rows in the file
+    const h = row?.height ? ` style="height:${Math.round(row.height * 4 / 3)}px"` : '';
+    const cells = [`<th class="rn" data-r="${r}">${r}</th>`];
+    for (let c = 1; c <= this.cols; c++) {
+      const key = r + ',' + c;
+      if (this.mergeCovered.has(key)) continue;
+      const cell = row?.findCell(c);
+      const m = this.mergeMasters.get(key);
+      const span = m ? `${m.rs > 1 ? ` rowspan="${Math.min(m.rs, end - r + 1)}"` : ''}${m.cs > 1 ? ` colspan="${Math.min(m.cs, this.cols - c + 1)}"` : ''}` : '';
+      if (!cell) { cells.push(`<td data-r="${r}" data-c="${c}"${span}></td>`); continue; }
+      const style = cell.style && Object.keys(cell.style).length ? this.cellStyle(cell) : '';
+      const cls = isNumeric(cell) ? ' class="num"' : '';
+      cells.push(`<td data-r="${r}" data-c="${c}"${span}${cls}${style ? ` style="${esc(style)}"` : ''}>${esc(displayText(cell))}</td>`);
+    }
+    return `<tr data-r="${r}"${h}${row?.hidden ? ' class="hid"' : ''}>${cells.join('')}</tr>`;
+  }
+
+  // Scrolls so that row r is drawn and visible.
+  revealRow(r) {
+    if (r >= this.rendered.start + 2 && r <= this.rendered.end - 2) return;
+    const head = this.table.tHead?.offsetHeight || 23;
+    this.wrap.scrollTop = Math.max(0, (this.offsets[r] + head) * this.zoom - this.wrap.clientHeight / 3);
+    this.renderWindow(true);
   }
 
   renderTabs() {
@@ -429,6 +534,7 @@ export class SheetView {
   select(r, c, scroll = true) {
     ({ r, c } = this.masterOf(r, c));
     this.sel = { r, c };
+    if (scroll) this.revealRow(r);
     this.table.querySelectorAll('.sel').forEach((el) => el.classList.remove('sel'));
     this.table.querySelectorAll('.hl').forEach((el) => el.classList.remove('hl'));
     const td = this.tdAt(r, c);
@@ -577,7 +683,7 @@ export class SheetView {
 
   setZoom(z) {
     this.zoom = Math.min(3, Math.max(0.3, Math.round(z * 10) / 10));
-    if (this.table) this.table.style.zoom = this.zoom;
+    if (this.table) { this.table.style.zoom = this.zoom; this.renderWindow(true); }
     return this.zoom;
   }
 

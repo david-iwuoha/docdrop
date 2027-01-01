@@ -1,0 +1,59 @@
+:root {
+  --bar: #1F3A4D; --accent: #2E8B7A; --accent-ink: #fff; --page: #EEF1F3; --panel: #fff;
+  --ink: #1C2329; --muted: #5E6A73; --line: #D6DCE0; --focus: #8FD3C5; --done: #E6F3EF;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bar: #E3E8EB; --accent: #45B39C; --accent-ink: #0C1A16; --page: #151C21; --panel: #1F282E;
+    --ink: #E3E8EB; --muted: #9BA8B1; --line: #33414A; --done: #1D3430; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bar: #E3E8EB; --accent: #45B39C; --accent-ink: #0C1A16; --page: #151C21; --panel: #1F282E;
+  --ink: #E3E8EB; --muted: #9BA8B1; --line: #33414A; --done: #1D3430; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.55 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+[hidden] { display: none !important; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 48px 24px 40px; }
+.hero { display: flex; gap: 20px; align-items: center; margin-bottom: 32px; }
+.hero img { border-radius: 16px; flex: none; }
+h1 { margin: 0 0 4px; font-size: 30px; line-height: 1.15; color: var(--bar); }
+.hero p { margin: 0; color: var(--muted); font-size: 16px; max-width: 52ch; }
+h2 { margin: 0 0 4px; font-size: 18px; }
+h3 { margin: 0 0 4px; font-size: 15px; }
+p { margin: 0 0 10px; }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.step { display: grid; grid-template-columns: 40px 1fr; gap: 16px; padding: 20px 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.mark {
+  width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
+  border: 2px solid var(--accent); color: var(--accent); font-weight: 700;
+}
+.step.done { background: var(--done); border-color: var(--accent); }
+.step.done .mark { background: var(--accent); color: var(--accent-ink); font-size: 0; }
+.step.done .mark::after { content: ""; width: 12px; height: 7px; border: solid var(--accent-ink); border-width: 0 0 3px 3px; transform: translateY(-2px) rotate(-45deg); }
+.body p, .how { color: var(--muted); }
+.how { margin: 0 0 14px; padding-left: 20px; }
+.row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.state { font-weight: 600; color: var(--muted); }
+.step.done .state { color: var(--accent); }
+button { font: inherit; cursor: pointer; }
+button.primary { height: 38px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+button.primary:hover { filter: brightness(1.06); }
+button.big { height: 44px; padding: 0 24px; font-size: 16px; }
+button:focus-visible, .toggle input:focus-visible + .track { outline: 3px solid var(--focus); outline-offset: 2px; }
+.toggle { display: inline-flex; gap: 12px; align-items: center; cursor: pointer; font-weight: 600; position: relative; }
+.toggle input { position: absolute; opacity: 0; width: 46px; height: 26px; margin: 0; cursor: pointer; }
+.track { position: relative; width: 46px; height: 26px; border-radius: 13px; background: #9AA5AD; transition: background .15s; }
+.track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.toggle input:checked + .track { background: var(--accent); }
+.toggle input:checked + .track::after { transform: translateX(20px); }
+.try { margin: 28px 0; padding: 26px 24px; border-radius: 12px; background: var(--panel); border: 2px dashed var(--line); text-align: center; }
+.try p { color: var(--muted); }
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.facts div { padding: 16px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); }
+.facts p { margin: 0; color: var(--muted); font-size: 13.5px; }
+footer { margin-top: 28px; text-align: center; color: var(--muted); font-size: 13px; font-weight: 600; }
+@media (max-width: 640px) { .facts { grid-template-columns: 1fr; } .hero { flex-direction: column; align-items: flex-start; } }
+@media (prefers-reduced-motion: reduce) { .track, .track::after { transition: none; } }

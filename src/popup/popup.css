@@ -70,3 +70,7 @@ button.secondary:disabled { opacity: 0.6; cursor: default; }
 .msg { margin: 8px 0 0; font-size: 12.5px; color: #B3413E; }
 .check { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 0; font-size: 12.5px; color: var(--muted); cursor: pointer; }
 .check input { margin: 2px 0 0; accent-color: var(--accent); }
+a.link { color: var(--accent); font-size: 12px; text-decoration: none; }
+a.link:hover { text-decoration: underline; }
+footer { gap: 10px; }
+footer span { margin-right: auto; }

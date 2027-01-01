@@ -57,6 +57,7 @@ export default defineConfig({
       input: {
         viewer: here('./src/viewer.html'),
         popup: here('./src/popup.html'),
+        welcome: here('./src/welcome.html'),
         background: here('./src/background.js')
       },
       output: {

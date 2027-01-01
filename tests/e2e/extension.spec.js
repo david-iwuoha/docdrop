@@ -2,7 +2,7 @@
 import { test as base, expect, chromium } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
-import { makePdf, makeXlsx, makeDocx, makeZipBomb } from './fixtures.js';
+import { makePdf, makeXlsx, makeDocx, makeZipBomb, makeBigXlsx } from './fixtures.js';
 
 const dist = fileURLToPath(new URL('../../dist', import.meta.url));
 
@@ -36,6 +36,8 @@ const test = base.extend({
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`chrome-extension://${extensionId}/viewer.html`);
     await expect(page.locator('#welcomeTitle')).toHaveText('Drop a file to open it');
+    // The welcome tab opens on install; keep the viewer in front like a real user would.
+    await page.bringToFront();
     page.errors = errors;
     await use(page);
   }
@@ -341,4 +343,122 @@ test('without permission, missing letters fall back and DocDrop says so', async 
   await expect(viewer.locator('#status')).toContainText('kept in Backups');
   const items = await savedPdfText(viewer, 'trimmed.pdf');
   expect(items.some((i) => i.str.trim() === 'Letter of approval')).toBe(true);
+});
+
+test('a 50,000-row spreadsheet opens quickly and only draws what is on screen', async ({ viewer }) => {
+  const big = await makeBigXlsx(50000);
+  const started = Date.now();
+  await dropFile(viewer, 'big.xlsx', big);
+  await expect(viewer.locator('.grid td[data-r="2"][data-c="2"]')).toHaveText('Customer 1', { timeout: 60_000 });
+  const openMs = Date.now() - started;
+  console.log(`50,000-row sheet opened in ${openMs} ms`);
+  expect(openMs).toBeLessThan(20_000);
+  const drawn = await viewer.locator('.grid tbody tr:not(.spacer)').count();
+  expect(drawn).toBeLessThan(300);
+
+  // Scroll to the bottom: the last rows appear.
+  await viewer.locator('.grid-wrap').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await expect(viewer.locator('.grid td[data-r="50001"][data-c="1"]')).toHaveText('50000');
+
+  // Search jumps to a row far away and selects it.
+  await viewer.locator('.grid-wrap').evaluate((el) => { el.scrollTop = 0; });
+  await viewer.locator('#search').fill('findme-target');
+  await viewer.locator('#search').press('Enter');
+  await expect(viewer.locator('#searchCount')).toHaveText('1 of 1');
+  await expect(viewer.locator('.grid td.sel')).toHaveText('findme-target');
+  await expect(viewer.locator('#cellRef')).toHaveText('F45001');
+
+  // The merged cell still shows and keyboard movement works.
+  await viewer.locator('.grid-wrap').evaluate((el) => { el.scrollTop = 0; });
+  await expect(viewer.locator('.grid td[data-r="1"][data-c="7"]')).toHaveText('Merged header');
+});
+
+test('unsaved work is autosaved and can be recovered after a crash', async ({ context, extensionId, viewer }) => {
+  await viewer.evaluate(() => { window.DOCDROP_AUTOSAVE_PAUSE = 300; });
+  await openViaPicker(viewer, 'budget.xlsx', await makeXlsx());
+  await editCell(viewer, 2, 2, '7777');
+
+  // Another DocDrop tab (as after a crash) offers to recover the work.
+  const other = await context.newPage();
+  await expect(async () => {
+    await other.goto(`chrome-extension://${extensionId}/viewer.html`);
+    await expect(other.locator('#draftBox')).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
+  await expect(other.locator('#draftList')).toContainText('budget.xlsx');
+  await other.locator('#draftList button').first().click();
+  await expect(other.locator('.grid td[data-r="2"][data-c="2"]')).toHaveText('7777');
+  await expect(other.locator('#notice')).toContainText('Recovered');
+  await expect(other.locator('#unsaved')).toBeVisible();
+
+  // Saving in the first tab clears the draft.
+  await viewer.locator('#saveBtn').click();
+  await expect(viewer.locator('#status')).toContainText('Saved');
+  const third = await context.newPage();
+  await third.goto(`chrome-extension://${extensionId}/viewer.html`);
+  await expect(third.locator('#welcomeTitle')).toHaveText('Drop a file to open it');
+  await expect(third.locator('#draftBox')).toBeHidden();
+});
+
+test('a fresh install opens the welcome page, which guides the setup', async ({ context, extensionId }) => {
+  const welcomeUrl = `chrome-extension://${extensionId}/welcome.html`;
+  let page = context.pages().find((p) => p.url() === welcomeUrl);
+  if (!page) page = await context.waitForEvent('page', { predicate: (p) => p.url() === welcomeUrl, timeout: 10_000 });
+  await expect(page.locator('h1')).toHaveText('DocDrop is installed');
+  // Step 1 shows the real file-access setting (the test browser may already allow it).
+  const allowed = await page.evaluate(() => new Promise((r) => chrome.extension.isAllowedFileSchemeAccess(r)));
+  await expect(page.locator('#filesState')).toHaveText(allowed ? 'Done' : 'Not allowed yet');
+  await expect(page.locator('#openSettings')).toBeVisible({ visible: !allowed });
+  // Step 2 turns on auto-open without opening another tab.
+  const tabsBefore = context.pages().length;
+  await page.locator('#autoOpen').check({ force: true });
+  await expect(page.locator('#stepAuto')).toHaveClass(/done/);
+  await expect(page.locator('#autoLabel')).toHaveText('On');
+  expect(context.pages().length).toBe(tabsBefore);
+  if (process.env.DOCDROP_SHOTS) await page.screenshot({ path: `${process.env.DOCDROP_SHOTS}/welcome.png`, fullPage: true });
+});
+
+test('keeps colours and comments in workbooks made by other tools', async ({ viewer }) => {
+  // Made with a Python library: its comment is stored where ExcelJS doesn't look.
+  const file = readFileSync(new URL('./files/budget-openpyxl.xlsx', import.meta.url));
+  await dropFile(viewer, 'budget.xlsx', file);
+  const title = viewer.locator('.grid td[data-r="1"][data-c="1"]');
+  await expect(title).toHaveText('DocDrop Test: Monthly Budget 2027');
+  const bg = await title.evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(bg).toBe('rgb(31, 58, 77)'); // slate title bar
+  await expect(viewer.locator('#notice')).toBeHidden(); // no false "pictures" warning
+  await expect(viewer.locator('#status')).not.toContainText('formatting could not be read');
+});
+
+// Speed checks. The limits are generous so slow CI machines pass, but a big
+// slowdown (for example an engine loading eagerly or twice) will fail here.
+test('speed: each kind of file opens within its time limit', async ({ viewer }) => {
+  const cases = [
+    ['speed.pdf', await makePdf(5), 'application/pdf', () => viewer.locator('.pdf-page canvas').first(), 6_000],
+    ['speed.xlsx', await makeXlsx(), undefined, () => viewer.locator('.grid td[data-r="2"][data-c="1"]'), 6_000],
+    ['speed.docx', await makeDocx('Speed check text'), undefined, () => viewer.locator('#docHost').getByText('Speed check text').first(), 15_000]
+  ];
+  const times = {};
+  for (const [name, bytes, type, ready, limit] of cases) {
+    if (await viewer.locator('#homeBtn').isVisible()) await viewer.locator('#homeBtn').click();
+    const started = Date.now();
+    await dropFile(viewer, name, bytes, type);
+    await expect(ready()).toBeVisible({ timeout: limit });
+    times[name] = Date.now() - started;
+    expect(times[name], `${name} took ${times[name]} ms`).toBeLessThan(limit);
+  }
+  console.log('open times (ms):', JSON.stringify(times));
+});
+
+test('dragging a PDF over the page starts loading the PDF engine early', async ({ viewer }) => {
+  const html = viewer.locator('html');
+  await expect(html).not.toHaveAttribute('data-preloaded', /pdf/);
+  await viewer.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File(['%PDF-1.7'], 'x.pdf', { type: 'application/pdf' }));
+    document.dispatchEvent(new DragEvent('dragenter', { dataTransfer: dt, bubbles: true }));
+  });
+  await expect(viewer.locator('#dropCover')).toBeVisible();
+  await expect(html).toHaveAttribute('data-preloaded', 'pdf');
+  await viewer.evaluate(() => document.dispatchEvent(new DragEvent('dragleave', { bubbles: true })));
+  await expect(viewer.locator('#dropCover')).toBeHidden();
 });

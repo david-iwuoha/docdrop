@@ -27,7 +27,11 @@ async function openDropTab() {
   }
 }
 
-chrome.runtime.onInstalled.addListener(async () => showBadge(await isOn()));
+chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+  showBadge(await isOn());
+  // First install: show the welcome page with the one setting Chrome requires.
+  if (reason === 'install') chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
+});
 chrome.runtime.onStartup.addListener(async () => showBadge(await isOn()));
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
@@ -39,7 +43,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       const on = msg.enabled === true;
       await chrome.storage.local.set({ enabled: on });
       await showBadge(on);
-      if (on) await openDropTab();
+      if (on && msg.open !== false) await openDropTab();
     } else if (msg.type === 'openDropTab') {
       await openDropTab();
     }
