@@ -5,6 +5,7 @@
 // MuPDF (Artifex) properly removes old words when you change existing text.
 import * as pdfjsLib from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { ask } from './dialog.js';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -101,15 +102,22 @@ export class PdfView {
   openPdf(bytes) {
     const task = pdfjsLib.getDocument({
       data: bytes.slice(),
-      isEvalSupported: false,
+      isEvalSupported: false, // never compile PDF fonts into code (CVE-2024-4367)
+      enableXfa: false,
       cMapUrl: chrome.runtime.getURL('pdfjs/cmaps/'),
       cMapPacked: true,
       standardFontDataUrl: chrome.runtime.getURL('pdfjs/standard_fonts/'),
       wasmUrl: chrome.runtime.getURL('pdfjs/wasm/')
     });
-    task.onPassword = (update, reason) => {
+    task.onPassword = async (update, reason) => {
       const wrong = reason === pdfjsLib.PasswordResponses?.INCORRECT_PASSWORD;
-      const pw = prompt(wrong ? 'Wrong password. Please try again:' : 'This PDF is protected. Enter its password:');
+      const pw = await ask({
+        title: wrong ? 'Wrong password' : 'This PDF is protected',
+        text: wrong ? 'That password did not work. Please try again.' : 'Enter the password to open it.',
+        ok: 'Open',
+        input: true,
+        password: true
+      });
       if (pw == null) task.destroy();
       else { this.password = pw; update(pw); }
     };

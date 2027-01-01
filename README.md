@@ -60,6 +60,18 @@ npm run build
 
 The finished extension is in the `dist` folder. Load that folder in Chrome as described above. `npm run package` builds it and also creates `docdrop-vX.Y.Z.zip`, ready for the Chrome Web Store.
 
+### Testing
+
+```bash
+npm test                          # unit tests
+npm run build && npm run check:dist   # build, then check for remote code
+npx playwright install chromium   # once
+npm run test:e2e                  # load the real extension in Chromium and use it
+npm run verify                    # all of the above
+```
+
+GitHub runs all of these on every pull request.
+
 ### Releasing a new version
 
 1. Update the version in both `package.json` and `public/manifest.json`, and add a note to `CHANGELOG.md`.
@@ -75,12 +87,17 @@ The finished extension is in the `dist` folder. Load that folder in Chrome as de
 - **Word:** the layout is very close to Word but not guaranteed identical for every file. Rare features (SmartArt, equations, embedded objects) may not edit well, and pages can shift slightly if your computer is missing a font the document uses.
 - **Spreadsheets:** formulas are kept and recalculated when the file is next opened in Excel; DocDrop shows the last calculated result but does not calculate new formulas itself. Very large sheets show the first 10,000 rows. Inserting or deleting rows does not move merged cells.
 - **Older formats:** `.xls`, `.xlsm` and `.ods` files are saved as a new `.xlsx` copy. Macros in `.xlsm` files are not kept.
+- **Charts, pivot tables and pictures in Excel files** are not kept when saving. DocDrop detects them when the file opens, tells you, and always saves a new copy so your original stays intact.
 - **PowerPoint:** view and present only. Unusual fonts fall back to similar ones.
 - **Old Word files** (`.doc`, Word 97-2003) are not supported.
 
 ## Privacy
 
-DocDrop has no servers, no accounts, no analytics and no ads. Files are opened and saved on your computer, and the recent files list is stored only inside the extension on your computer (clear it from the DocDrop tab at any time). See [PRIVACY.md](PRIVACY.md).
+DocDrop has no servers, no accounts, no analytics and no ads. Files are opened and saved on your computer, and the recent files list and backups are stored only inside the extension on your computer. An automated test fails the build if DocDrop ever contacts the internet while opening files. See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md).
+
+## Backups
+
+Before DocDrop overwrites a file, it keeps the previous version for 7 days. If a save goes wrong, open the DocDrop tab, find the file under **Backups**, open it, and use **Save as**.
 
 ## Project structure
 

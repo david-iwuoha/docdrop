@@ -3,7 +3,10 @@ import './styles.css';
 import { kindOf, extensionOf, baseName, formatBytes, timeAgo } from '../shared/formats.js';
 import { addRecent, listRecent, getRecent, touchRecent, clearRecent } from '../shared/recent.js';
 import { initTheme, cycleTheme, themeLabel } from '../shared/theme.js';
+import { listBackups, getBackup, clearBackups } from '../shared/backups.js';
+import { checkFile, sheetRisks, listWords, linkAction } from '../shared/safety.js';
 import { readLocal, readRemote, fileAccessAllowed, pickFile, fromDrop, saveFile } from './files.js';
+import { ask } from './dialog.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -13,6 +16,7 @@ const state = {
   handle: null,    // FileSystemFileHandle when we can write back to the original
   dirty: false,
   editing: false,
+  copyOnly: false, // true when saving over the original would lose parts of it
   view: null
 };
 
@@ -80,7 +84,32 @@ function welcome({ title, html, error = false, busy = false } = {}) {
   $('welcomeExtra').innerHTML = busy ? '<div class="spinner" role="status" aria-label="Loading"></div>' : html || '';
   $('welcomeOpen').hidden = busy;
   $('recentBox').hidden = true;
-  if (!busy && !error) renderRecent();
+  $('backupBox').hidden = true;
+  if (!busy && !error) { renderRecent(); renderBackups(); }
+}
+
+function notice(text) {
+  $('noticeText').textContent = text || '';
+  $('notice').hidden = !text;
+}
+
+async function renderBackups() {
+  const items = await listBackups();
+  const list = $('backupList');
+  list.innerHTML = '';
+  $('backupBox').hidden = !items.length || state.kind !== null;
+  for (const it of items) {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.innerHTML = '<span class="ext"></span><span class="name"></span><span class="meta"></span>';
+    b.querySelector('.ext').textContent = extensionOf(it.name).toUpperCase();
+    b.querySelector('.name').textContent = it.name;
+    b.querySelector('.meta').textContent = `${formatBytes(it.size)}, kept ${timeAgo(it.savedAt)}`;
+    b.onclick = () => openBackup(it.id);
+    li.appendChild(b);
+    list.appendChild(li);
+  }
 }
 
 async function renderRecent() {
@@ -104,8 +133,15 @@ async function renderRecent() {
 
 // ---------- opening ----------
 
-function confirmDiscard() {
-  return !state.dirty || confirm('You have unsaved changes. Open another file and lose them?');
+async function confirmDiscard() {
+  if (!state.dirty) return true;
+  return ask({
+    title: 'Discard your changes?',
+    text: 'You have unsaved changes. If you open another file now, they will be lost.',
+    ok: 'Discard changes',
+    cancel: 'Keep editing',
+    danger: true
+  });
 }
 
 function teardown() {
@@ -115,8 +151,10 @@ function teardown() {
   pdfView?.destroy();
   state.kind = null;
   state.editing = false;
+  state.copyOnly = false;
   state.handle = null;
   state.view = null;
+  notice('');
   setDirty(false);
   $('search').value = '';
   $('searchCount').textContent = '';
@@ -184,6 +222,14 @@ async function openBuffer(buf, name, { handle = null, remember = true } = {}) {
     });
   }
 
+  const check = checkFile(buf, extensionOf(name));
+  if (!check.ok) {
+    teardown();
+    state.name = name;
+    updateChrome();
+    return welcome({ title: "This file couldn't be opened", html: `<p>${escapeHtml(check.reason)}</p>`, error: true });
+  }
+
   teardown();
   state.name = name;
   updateChrome();
@@ -195,7 +241,13 @@ async function openBuffer(buf, name, { handle = null, remember = true } = {}) {
       await v.load(buf, name);
       showOnly('sheetHost');
       state.view = v;
-      if (v.convertedFrom) status(`Opened a .${v.convertedFrom} file. Saving will create an .xlsx copy.`);
+      const risks = sheetRisks(check.entries, extensionOf(name));
+      if (risks.length) {
+        state.copyOnly = true;
+        notice(`This workbook has ${listWords(risks)}, which DocDrop can't keep when saving. To protect your original, saving will always create a new copy.`);
+      } else if (v.convertedFrom) {
+        status(`Opened a .${v.convertedFrom} file. Saving will create an .xlsx copy.`);
+      }
     } else if (kind === 'doc') {
       const v = await getDocView();
       showOnly('docHost');
@@ -237,12 +289,20 @@ function escapeHtml(s) {
 }
 
 async function openFile(file, handle = null) {
-  if (!file || !confirmDiscard()) return;
+  if (!file || !(await confirmDiscard())) return;
   await openBuffer(await file.arrayBuffer(), file.name, { handle });
 }
 
+async function openBackup(id) {
+  if (!(await confirmDiscard())) return;
+  const it = await getBackup(id);
+  if (!it) return status('That backup is no longer available.', true);
+  await openBuffer(await it.blob.arrayBuffer(), it.name, { remember: false });
+  if (state.kind) status('Opened a backup. Use Save as to keep it as a file.');
+}
+
 async function openRecent(id) {
-  if (!confirmDiscard()) return;
+  if (!(await confirmDiscard())) return;
   const it = await getRecent(id);
   if (!it) return status('That file is no longer in the recent list.', true);
   touchRecent(id);
@@ -296,8 +356,14 @@ async function save(saveAs = false) {
     state.kind === 'sheet' ? sheetView.exportBlob() : state.kind === 'pdf' ? pdfView.exportBlob() : docView.exportDocx();
   try {
     status('Saving...');
-    const result = await saveFile({ name, handle: state.handle, saveAs, produce });
+    const copyOnly = state.kind === 'sheet' && state.copyOnly;
+    const result = await saveFile({ name, handle: state.handle, saveAs, produce, copyOnly });
     if (!result) return status('Save cancelled.');
+    if (copyOnly && result.handle) {
+      // The new copy is DocDrop's own file, so later saves may overwrite it.
+      state.copyOnly = false;
+      notice('');
+    }
     state.handle = result.handle;
     if (result.name !== state.name) {
       state.name = result.name;
@@ -305,7 +371,9 @@ async function save(saveAs = false) {
     }
     setDirty(false);
     updateChrome();
-    status('Saved ' + result.name);
+    status(result.backedUp
+      ? `Saved ${result.name}. The previous version is kept in Backups for 7 days.`
+      : 'Saved ' + result.name);
   } catch (err) {
     console.error(err);
     status('Could not save: ' + (err?.message || 'unknown error'), true);
@@ -338,7 +406,7 @@ function zoom(delta) {
 // ---------- wiring ----------
 
 async function openPicker() {
-  if (!confirmDiscard()) return;
+  if (!(await confirmDiscard())) return;
   const picked = await pickFile($('picker'));
   if (picked) {
     await openBuffer(await picked.file.arrayBuffer(), picked.file.name, { handle: picked.handle });
@@ -362,6 +430,24 @@ $('search').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { $('search').value = ''; $('searchCount').textContent = ''; }
 });
 $('clearRecent').onclick = async () => { await clearRecent(); renderRecent(); };
+$('clearBackups').onclick = async () => {
+  const sure = await ask({ title: 'Clear all backups?', text: 'The saved old versions will be deleted. Your current files are not affected.', ok: 'Clear backups', danger: true });
+  if (sure) { await clearBackups(); renderBackups(); }
+};
+$('noticeClose').onclick = () => notice('');
+
+// Links inside documents: only web and email links may open, and only after asking.
+document.addEventListener('click', async (e) => {
+  const a = e.target.closest?.('a[href]');
+  if (!a || !a.closest('#docHost, #sheetHost, #slidesHost, #pdfHost')) return;
+  const decision = linkAction(a.getAttribute('href'));
+  if (decision.action === 'internal') return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (decision.action === 'block') return status(decision.reason, true);
+  const go = await ask({ title: 'Open this link?', text: decision.url, ok: 'Open link' });
+  if (go) window.open(decision.url, '_blank', 'noopener,noreferrer');
+}, true);
 $('sheetTools').addEventListener('click', (e) => {
   const act = e.target.closest('button')?.dataset.act;
   if (act && sheetView) sheetView[act]();

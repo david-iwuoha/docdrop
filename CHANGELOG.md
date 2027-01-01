@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.3.0
+
+Safety and stability release, getting DocDrop ready for the Chrome Web Store.
+
+- **No more silent data loss in spreadsheets.** Workbooks with charts, pivot tables, pictures, slicers, macros or external links are detected when opened. DocDrop explains what it can't keep and always saves a new copy instead of overwriting the original.
+- **Backups.** Before DocDrop overwrites a file, the previous version is kept for 7 days. Reopen it from the new Backups list in the DocDrop tab.
+- **Safer saving.** Saves are written to a temporary file and swapped in only when complete, so a crash can't leave a half-written file.
+- **File checks before opening.** Files over 250 MB, damaged Office files and "zip bombs" (tiny files that unpack to gigabytes) are refused with a clear message instead of freezing the browser.
+- **Links inside documents** only open after you confirm, and dangerous link types (`javascript:`, `file:`, `chrome:` and others) are blocked.
+- **Stricter security policy** for the extension's pages, and the background worker now accepts commands only from DocDrop's own pages.
+- **Recent files privacy.** New switch in the popup to stop remembering recent files; entries older than 30 days are removed automatically.
+- In-app dialogs replace the browser's pop-ups for discarding changes, PDF passwords and renaming sheets.
+- Every library is pinned to an exact version, so each build uses the same code.
+- Tests: 25 unit tests, plus end-to-end tests that load the real extension in Chromium, open PDF, Word and Excel files, and fail if DocDrop contacts the internet.
+- The build now checks the packaged extension for remotely hosted code, the most common reason the Chrome Web Store rejects extensions.
+- GitHub: read-only build permissions, actions pinned to exact versions, signed build provenance for releases, CodeQL security scanning, Dependabot, and a security policy (SECURITY.md).
+
 ## 2.2.0
 
 - PDF support: open PDFs with sharp, fast page rendering (only on-screen pages are drawn).

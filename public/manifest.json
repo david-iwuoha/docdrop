@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "DocDrop",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "Open, edit and present PDF, Word, Excel and PowerPoint files right in Chrome. Files never leave your computer.",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -32,6 +32,6 @@
     "128": "icons/icon128.png"
   },
   "content_security_policy": {
-    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
   }
 }

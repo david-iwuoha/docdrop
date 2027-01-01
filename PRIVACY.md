@@ -1,6 +1,6 @@
 # DocDrop privacy policy
 
-Last updated: September 25, 2026
+Last updated: January 1, 2027
 
 DocDrop is a Chrome extension that opens, edits and presents Word, Excel and PowerPoint files inside your browser. This policy explains what happens to your information when you use it.
 
@@ -17,7 +17,9 @@ DocDrop does not collect, send, sell or share any of your data. It has no server
 ## What DocDrop stores on your computer
 
 - **Settings:** whether automatic opening is on, and your light or dark appearance choice (Chrome extension storage).
-- **Recent files:** copies of up to 8 recently opened files (each under 30 MB), so you can reopen them from the recent list. They stay inside the extension on your computer and are never sent anywhere. Use **Clear list** in the DocDrop tab to delete them. Removing the extension deletes them too.
+- **Recent files:** copies of up to 8 recently opened files (each under 30 MB), so you can reopen them from the recent list. Entries older than 30 days are deleted automatically. You can switch this off with **Remember recently opened files** in the popup, which also clears the list, or use **Clear list** in the DocDrop tab.
+- **Backups:** before DocDrop overwrites a file on your computer, it keeps a copy of the previous version for 7 days (up to 10 backups, each under 100 MB), so a bad save can be undone. Use **Clear backups** in the DocDrop tab to delete them.
+- All of these stay inside the extension on your computer and are never sent anywhere. Removing the extension deletes them.
 
 ## Permissions and why they are needed
 
