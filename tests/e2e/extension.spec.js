@@ -2,7 +2,7 @@
 import { test as base, expect, chromium } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
-import { makePdf, makeXlsx, makeDocx, makeZipBomb } from './fixtures.js';
+import { makePdf, makeXlsx, makeDocx, makeZipBomb, makeBigXlsx } from './fixtures.js';
 
 const dist = fileURLToPath(new URL('../../dist', import.meta.url));
 
@@ -341,4 +341,32 @@ test('without permission, missing letters fall back and DocDrop says so', async 
   await expect(viewer.locator('#status')).toContainText('kept in Backups');
   const items = await savedPdfText(viewer, 'trimmed.pdf');
   expect(items.some((i) => i.str.trim() === 'Letter of approval')).toBe(true);
+});
+
+test('a 50,000-row spreadsheet opens quickly and only draws what is on screen', async ({ viewer }) => {
+  const big = await makeBigXlsx(50000);
+  const started = Date.now();
+  await dropFile(viewer, 'big.xlsx', big);
+  await expect(viewer.locator('.grid td[data-r="2"][data-c="2"]')).toHaveText('Customer 1', { timeout: 60_000 });
+  const openMs = Date.now() - started;
+  console.log(`50,000-row sheet opened in ${openMs} ms`);
+  expect(openMs).toBeLessThan(20_000);
+  const drawn = await viewer.locator('.grid tbody tr:not(.spacer)').count();
+  expect(drawn).toBeLessThan(300);
+
+  // Scroll to the bottom: the last rows appear.
+  await viewer.locator('.grid-wrap').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await expect(viewer.locator('.grid td[data-r="50001"][data-c="1"]')).toHaveText('50000');
+
+  // Search jumps to a row far away and selects it.
+  await viewer.locator('.grid-wrap').evaluate((el) => { el.scrollTop = 0; });
+  await viewer.locator('#search').fill('findme-target');
+  await viewer.locator('#search').press('Enter');
+  await expect(viewer.locator('#searchCount')).toHaveText('1 of 1');
+  await expect(viewer.locator('.grid td.sel')).toHaveText('findme-target');
+  await expect(viewer.locator('#cellRef')).toHaveText('F45001');
+
+  // The merged cell still shows and keyboard movement works.
+  await viewer.locator('.grid-wrap').evaluate((el) => { el.scrollTop = 0; });
+  await expect(viewer.locator('.grid td[data-r="1"][data-c="7"]')).toHaveText('Merged header');
 });

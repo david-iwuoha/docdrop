@@ -54,3 +54,15 @@ export async function makeZipBomb() {
   zip.file('word/document.xml', Buffer.alloc(80 * 1024 * 1024));
   return Buffer.from(await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 9 } }));
 }
+
+export async function makeBigXlsx(rows = 50000) {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Data');
+  ws.addRow(['ID', 'Name', 'Region', 'Amount', 'Date', 'Note']);
+  for (let i = 1; i <= rows; i++) {
+    ws.addRow([i, `Customer ${i}`, ['Lagos', 'Abuja', 'Kano', 'Enugu'][i % 4], (i * 37) % 100000, new Date(Date.UTC(2026, i % 12, (i % 28) + 1)), i === rows - 5000 ? 'findme-target' : '']);
+  }
+  ws.mergeCells('G1:H3');
+  ws.getCell('G1').value = 'Merged header';
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
