@@ -85,7 +85,7 @@ GitHub runs all of these on every pull request.
 ## Limits worth knowing
 
 - **Word:** the layout is very close to Word but not guaranteed identical for every file. Rare features (SmartArt, equations, embedded objects) may not edit well, and pages can shift slightly if your computer is missing a font the document uses.
-- **Spreadsheets:** formulas are kept and recalculated when the file is next opened in Excel; DocDrop shows the last calculated result but does not calculate new formulas itself. Very large sheets show the first 10,000 rows. Inserting or deleting rows does not move merged cells.
+- **Spreadsheets:** formulas are kept and recalculated when the file is next opened in Excel; DocDrop shows the last calculated result but does not calculate new formulas itself. Sheets up to 200,000 rows and 300 columns open; only the rows on screen are drawn, so big sheets stay fast. Inserting or deleting rows does not move merged cells.
 - **Older formats:** `.xls`, `.xlsm` and `.ods` files are saved as a new `.xlsx` copy. Macros in `.xlsm` files are not kept.
 - **Charts, pivot tables and pictures in Excel files** are not kept when saving. DocDrop detects them when the file opens, tells you, and always saves a new copy so your original stays intact.
 - **PowerPoint:** view and present only. Unusual fonts fall back to similar ones.
@@ -133,3 +133,7 @@ Created by Dave. DocDrop is free software, licensed under the GNU Affero General
 - [three.js](https://threejs.org/), MIT: optional 3D rendering used by the PowerPoint viewer
 
 Each build copies these projects' licence and notice files into `dist/licenses`. See [NOTICE.md](NOTICE.md) for details.
+
+## Trademarks
+
+DocDrop is an independent open-source project. It is not affiliated with, endorsed by or sponsored by Microsoft, Google, Adobe or any other company. Microsoft Word, Excel and PowerPoint are trademarks of Microsoft Corporation; Google Chrome and Chrome Web Store are trademarks of Google LLC; PDF is an open standard (ISO 32000). These names are used only to describe the file types DocDrop opens.

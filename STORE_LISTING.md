@@ -90,3 +90,7 @@ https://github.com/YOUR-USERNAME/docdrop/blob/main/PRIVACY.md
 ## After submitting
 
 Review usually takes from a few days to a couple of weeks. If Google asks questions, the permission justifications above are the usual answers. To publish an update, raise the version number in `package.json` and `public/manifest.json`, run `npm run package`, and upload the new zip under **Package**.
+
+## Trademark line for the end of the store description
+
+DocDrop is an independent open-source project. It is not affiliated with, endorsed by or sponsored by Microsoft, Google, Adobe or any other company. Microsoft Word, Excel and PowerPoint are trademarks of Microsoft Corporation; Google Chrome and Chrome Web Store are trademarks of Google LLC; PDF is an open standard (ISO 32000). These names are used only to describe the file types DocDrop opens.
