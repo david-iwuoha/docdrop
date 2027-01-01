@@ -898,8 +898,14 @@ export class PdfView {
     if (!f?.data || f.data.length < 100) return null;
     const key = f.loadedName || fontName;
     if (this.pdfFonts.has(key)) return this.pdfFonts.get(key);
+    const entry = await this.makeFontEntry(key, new Uint8Array(f.data), (f.name || '').replace(/^[A-Z]{6}\+/, ''));
+    if (entry) this.pdfFonts.set(key, entry);
+    return entry;
+  }
+
+  // Reads a font file and makes it usable both on screen and when saving.
+  async makeFontEntry(key, bytes, name, extra = {}) {
     try {
-      const bytes = new Uint8Array(f.data);
       const { default: fontkit } = await import('@pdf-lib/fontkit');
       const fk = fontkit.create(bytes);
       const upm = fk.unitsPerEm || 1000;
@@ -910,13 +916,78 @@ export class PdfView {
       await face.load();
       document.fonts.add(face);
       const space = fk.hasGlyphForCodePoint(32) ? fk.glyphForCodePoint(32).advanceWidth / upm : 0.25;
-      const entry = { key, css, bytes, fk, face, base: (1.2 - (asc + desc)) / 2 + asc, space, name: (f.name || '').replace(/^[A-Z]{6}\+/, '') };
-      this.pdfFonts.set(key, entry);
-      return entry;
+      return { key, css, bytes, fk, face, base: (1.2 - (asc + desc)) / 2 + asc, space, name, ...extra };
     } catch (e) {
-      console.warn('DocDrop: could not reuse the PDF font', e);
+      console.warn('DocDrop: could not use the font', name, e);
       return null;
     }
+  }
+
+  // The PDF only carries the letters it uses. When you type a letter it lacks,
+  // DocDrop looks for the same font installed on this computer (with your
+  // permission, nothing leaves the computer) and uses the full version instead.
+  async useLocalFont(o) {
+    const own = o.ofont && this.pdfFonts.get(o.ofont);
+    if (!own || own.local || !own.name) return;
+    if (!window.queryLocalFonts) return;
+    this.lookups ??= new Set();
+    if (this.lookups.has(own.key)) return; // already looking, typing continues meanwhile
+    this.lookups.add(own.key);
+    try {
+      await this.switchToLocalFont(own);
+    } finally {
+      this.lookups.delete(own.key);
+    }
+  }
+
+  async switchToLocalFont(own) {
+    // PDF tools write font names in a few ways: "Calibri,Bold", "Anton-Regular-9742"...
+    const bare = own.name.replace(/-\d{3,}$/, '');
+    const names = [...new Set([own.name, bare, bare.replace(',', '-'), bare.replace(/,.*$/, '')])];
+    const key = 'local:' + own.name;
+    let entry = this.pdfFonts.get(key);
+    if (entry === undefined) {
+      this.onStatus(`Looking for the full "${own.name}" font on this computer...`);
+      let match = null;
+      try {
+        const fonts = await window.queryLocalFonts({ postscriptNames: names });
+        match = fonts.find((f) => names.includes(f.postscriptName)) || null;
+      } catch {
+        this.onStatus('DocDrop was not allowed to use the fonts on this computer, so new letters will use a similar font.');
+        return; // not cached: the person may allow it next time
+      }
+      entry = null;
+      if (!match) {
+        this.onStatus(`"${own.name}" isn't installed on this computer, so letters missing from the PDF will use a similar font.`);
+      } else {
+        const bytes = new Uint8Array(await (await match.blob()).arrayBuffer());
+        const made = await this.makeFontEntry(key, bytes, own.name, { local: true });
+        const fsType = made?.fk['OS/2']?.fsType ?? 0;
+        if (made && (fsType & 0x0002 || fsType & 0x0200)) {
+          // The font's licence does not allow embedding it in documents.
+          this.onStatus(`The "${own.name}" font on this computer doesn't allow embedding, so new letters will use a similar font.`);
+        } else if (made) {
+          entry = made;
+        }
+      }
+      this.pdfFonts.set(key, entry);
+    }
+    if (!entry) return;
+
+    // Switch every edit in this font that needs letters the PDF lacks.
+    let switched = 0;
+    for (const obj of this.objects.values()) {
+      if (obj.ofont !== own.key || this.ownFontCovers(obj)) continue;
+      const dn = downOf(obj.angle);
+      const bx = obj.x + dn.x * obj.base * obj.size, by = obj.y + dn.y * obj.base * obj.size;
+      obj.ofont = entry.key;
+      obj.base = entry.base;
+      obj.x = bx - dn.x * obj.base * obj.size;
+      obj.y = by - dn.y * obj.base * obj.size;
+      this.refreshObj(obj);
+      switched++;
+    }
+    if (switched) this.onStatus(`Using the full "${own.name}" font from this computer, so every letter matches.`);
   }
 
   // True if the PDF's own font has every letter in the text (spaces are placed separately).
@@ -1079,6 +1150,9 @@ export class PdfView {
     const k = this.pageEls.get(o.pageId)?.vp.scale || 1;
     o.w = Math.max(10, el.scrollWidth / k);
     this.onDirty();
+    // A letter the PDF's font doesn't have: try the full font on this computer.
+    // (Typing counts as a click for Chrome, so it may ask permission once.)
+    if (o.type === 'replace' && o.ofont && !this.pdfFonts.get(o.ofont)?.local && !this.ownFontCovers(o)) this.useLocalFont(o);
   }
 
   onFocusIn(e) {
@@ -1420,6 +1494,7 @@ export class PdfView {
 
   async exportBlob() {
     if (document.activeElement?.isContentEditable) document.activeElement.blur();
+    this.lastNote = '';
     if (!this.hasEdits()) return new Blob([this.sources[0].bytes], { type: 'application/pdf' });
 
     const lib = await import('pdf-lib');
@@ -1479,7 +1554,10 @@ export class PdfView {
       if (!ownFonts.has(own.key)) {
         try {
           if (!fontkitReady) { doc.registerFontkit((await import('@pdf-lib/fontkit')).default); fontkitReady = true; }
-          ownFonts.set(own.key, await doc.embedFont(own.bytes, { subset: false }));
+          // Fonts from this computer can be large, so only the letters used are embedded.
+          let font = null;
+          if (own.local) { try { font = await doc.embedFont(own.bytes, { subset: true }); } catch { font = null; } }
+          ownFonts.set(own.key, font || (await doc.embedFont(own.bytes, { subset: false })));
         } catch (e) {
           console.warn('DocDrop: could not embed the PDF font', e);
           ownFonts.set(own.key, null);
@@ -1561,7 +1639,7 @@ export class PdfView {
     if (similarFont) notes.push(`${similarFont} edit(s) used a similar font because the original font does not include every letter you typed`);
     if (replacedChars) notes.push(`${replacedChars} character(s) are not supported by the PDF's standard fonts and were replaced`);
     if (formProblems) notes.push(`${formProblems} form field(s) could not be saved`);
-    if (notes.length) this.onStatus('Saved, but ' + notes.join(', and ') + '.');
+    this.lastNote = notes.length ? 'Note: ' + notes.join(', and ') + '.' : '';
     return new Blob([out], { type: 'application/pdf' });
   }
 

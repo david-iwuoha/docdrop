@@ -372,9 +372,11 @@ async function save(saveAs = false) {
     }
     setDirty(false);
     updateChrome();
-    status(result.backedUp
+    const note = state.kind === 'pdf' ? pdfView.lastNote : '';
+    const saved = result.backedUp
       ? `Saved ${result.name}. The previous version is kept in Backups for 7 days.`
-      : 'Saved ' + result.name);
+      : 'Saved ' + result.name + '.';
+    status(note ? `${saved} ${note}` : saved);
   } catch (err) {
     console.error(err);
     status('Could not save: ' + (err?.message || 'unknown error'), true);

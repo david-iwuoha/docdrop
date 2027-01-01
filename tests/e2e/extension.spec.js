@@ -297,3 +297,48 @@ test('the Home button goes back to the start page', async ({ viewer }) => {
   await expect(viewer.locator('#recentList')).toContainText('budget.xlsx');
   await expect(viewer.locator('#homeBtn')).toBeHidden();
 });
+
+// Like most real PDFs, this one carries only the letters it uses: the Anton
+// heading has capitals but no lowercase. Typing lowercase needs the full font,
+// which DocDrop finds on the computer when allowed.
+const trimmedPdf = readFileSync(new URL('./files/trimmed-font.pdf', import.meta.url));
+
+async function retypeAntonHeading(viewer) {
+  await openViaPicker(viewer, 'trimmed.pdf', trimmedPdf);
+  await expect(viewer.locator('.pdf-page canvas').first()).toBeVisible();
+  await viewer.locator('#editBtn').click();
+  await viewer.locator('[data-tool="edit"]').click();
+  await clickPdfPoint(viewer, 0, 120, 742); // "LETTER OF APPROVAL", Anton 34 pt
+  const box = viewer.locator('.pdf-replace').first();
+  await expect(box).toHaveText('LETTER OF APPROVAL');
+  await viewer.keyboard.type('Letter of approval');
+  return box;
+}
+
+test('letters missing from the PDF use the full font installed on the computer', async ({ context, viewer }) => {
+  await context.grantPermissions(['local-fonts']);
+  const installed = await viewer.evaluate(async () => (await window.queryLocalFonts({ postscriptNames: ['Anton-Regular'] })).length > 0);
+  test.skip(!installed, 'The Anton font is not installed on this machine');
+  const box = await retypeAntonHeading(viewer);
+  await expect(viewer.locator('#status')).toContainText('Using the full', { timeout: 15_000 });
+  expect(await box.evaluate((el) => el.style.fontFamily)).toContain('dd-pdf-');
+  await viewer.locator('.pdf-page').first().click({ position: { x: 20, y: 400 } });
+  await viewer.locator('#saveBtn').click();
+  await expect(viewer.locator('#status')).toContainText('Saved');
+  await expect(viewer.locator('#status')).not.toContainText('similar font');
+  const items = await savedPdfText(viewer, 'trimmed.pdf');
+  const heading = items.find((i) => i.str.trim() === 'Letter of approval');
+  expect(heading, 'the new heading should be in the saved PDF').toBeTruthy();
+  expect(heading.font).toContain('Anton');
+});
+
+test('without permission, missing letters fall back and DocDrop says so', async ({ viewer }) => {
+  // Nobody answers the permission prompt here; saving must still work.
+  await retypeAntonHeading(viewer);
+  await viewer.locator('.pdf-page').first().click({ position: { x: 20, y: 400 } });
+  await viewer.locator('#saveBtn').click();
+  await expect(viewer.locator('#status')).toContainText('similar font');
+  await expect(viewer.locator('#status')).toContainText('kept in Backups');
+  const items = await savedPdfText(viewer, 'trimmed.pdf');
+  expect(items.some((i) => i.str.trim() === 'Letter of approval')).toBe(true);
+});
