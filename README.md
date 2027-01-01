@@ -104,7 +104,8 @@ Before DocDrop overwrites a file, it keeps the previous version for 7 days. If a
 ```
 public/
   manifest.json       Extension settings and permissions (Manifest V3)
-  icons/              Toolbar and store icons
+  icons/              Toolbar icons
+store/                Chrome Web Store promo graphics (made by scripts/make-art.py)
 src/
   background.js       On/off switch, drop tab, opening finished downloads
   viewer.html         The DocDrop tab

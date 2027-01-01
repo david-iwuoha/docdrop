@@ -1,6 +1,6 @@
 {
   "name": "docdrop",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "private": true,
   "description": "Open, edit and present PDF, Word, Excel and PowerPoint files right in Chrome.",
   "license": "AGPL-3.0-only",

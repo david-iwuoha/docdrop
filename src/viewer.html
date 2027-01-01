@@ -12,30 +12,31 @@
       <img src="/icons/icon32.png" alt="" width="22" height="22">
       <span class="kind" id="kind" hidden></span>
       <h1 id="title">DocDrop</h1>
-      <span class="unsaved" id="unsaved" hidden>Unsaved changes</span>
+      <span class="unsaved" id="unsaved" hidden>Unsaved</span>
     </div>
 
-    <div class="search" id="searchBox" hidden>
+    <div class="search" id="searchBox" role="search" hidden>
       <input id="search" type="search" placeholder="Search" aria-label="Search this file" autocomplete="off">
       <span class="count" id="searchCount" aria-live="polite"></span>
-      <button type="button" class="icon" id="searchPrev" aria-label="Previous match" title="Previous match">&#8249;</button>
-      <button type="button" class="icon" id="searchNext" aria-label="Next match" title="Next match">&#8250;</button>
+      <button type="button" class="icon ghost" id="searchPrev" data-icon="up" aria-label="Previous match" title="Previous match (Shift+Enter)"></button>
+      <button type="button" class="icon ghost" id="searchNext" data-icon="down" aria-label="Next match" title="Next match (Enter)"></button>
     </div>
 
     <div class="actions">
-      <div class="zoom" id="zoomBox" hidden>
-        <button type="button" class="icon" id="zoomOut" aria-label="Zoom out" title="Zoom out">&minus;</button>
-        <button type="button" class="pct" id="zoomReset" title="Reset zoom">100%</button>
-        <button type="button" class="icon" id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button>
+      <div class="zoom" id="zoomBox" role="group" aria-label="Zoom" hidden>
+        <button type="button" class="icon ghost" id="zoomOut" data-icon="minus" aria-label="Zoom out" title="Zoom out"></button>
+        <button type="button" class="pct ghost" id="zoomReset" title="Reset zoom">100%</button>
+        <button type="button" class="icon ghost" id="zoomIn" data-icon="plus" aria-label="Zoom in" title="Zoom in"></button>
       </div>
-      <button type="button" id="editBtn" aria-pressed="false" hidden>Edit</button>
-      <button type="button" id="saveBtn" class="primary" hidden>Save</button>
-      <button type="button" id="saveAsBtn" hidden>Save as</button>
-      <button type="button" id="presentBtn" class="primary" hidden>Slideshow</button>
-      <button type="button" id="printBtn" hidden>Print</button>
-      <button type="button" id="homeBtn" title="Back to the DocDrop start page (recent files and backups)">Home</button>
-      <button type="button" id="openBtn">Open New File</button>
-      <button type="button" id="themeBtn" title="Change appearance">Light</button>
+      <button type="button" id="editBtn" data-icon="edit" aria-pressed="false" hidden><span class="lbl">Edit</span></button>
+      <button type="button" id="saveBtn" data-icon="save" class="primary" hidden title="Save (Ctrl+S)">Save</button>
+      <button type="button" id="saveAsBtn" data-icon="saveAs" hidden title="Save as (Ctrl+Shift+S)">Save as</button>
+      <button type="button" id="presentBtn" data-icon="play" class="primary" hidden>Slideshow</button>
+      <span class="sep" aria-hidden="true"></span>
+      <button type="button" id="openBtn" data-icon="open" title="Open a file (Ctrl+O)">Open New File</button>
+      <button type="button" id="printBtn" class="icon" data-icon="print" aria-label="Print" title="Print (Ctrl+P)" hidden></button>
+      <button type="button" id="homeBtn" class="icon" data-icon="home" aria-label="Home" title="Back to the start page: recent files and backups"></button>
+      <button type="button" id="themeBtn" class="icon" aria-label="Appearance: Light" title="Appearance: Light"></button>
     </div>
     <input id="picker" type="file" hidden>
   </header>
@@ -66,6 +67,9 @@
   <main id="stage">
     <section id="welcome" class="welcome">
       <div class="dropcard">
+        <div class="chips" id="typeChips" aria-hidden="true">
+          <span class="chip pdf">PDF</span><span class="chip doc">DOCX</span><span class="chip xls">XLSX</span><span class="chip ppt">PPTX</span>
+        </div>
         <h2 id="welcomeTitle">Drop a file to open it</h2>
         <p id="welcomeText">PDF, Word, Excel and PowerPoint files. Drag one here from Chrome's downloads list or any folder.</p>
         <div id="welcomeExtra"></div>

@@ -8,6 +8,7 @@ import { saveDraft, listDrafts, getDraft, deleteDraft, clearDrafts } from '../sh
 import { checkFile, sheetRisks, listWords, linkAction } from '../shared/safety.js';
 import { readLocal, readRemote, fileAccessAllowed, pickFile, fromDrop, saveFile } from './files.js';
 import { ask } from './dialog.js';
+import { icon, applyIcons } from '../shared/icons.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -71,12 +72,13 @@ function updateChrome() {
   $('zoomBox').hidden = !(k === 'sheet' || k === 'pdf');
   $('editBtn').hidden = !editable;
   $('editBtn').setAttribute('aria-pressed', String(state.editing));
-  $('editBtn').textContent = state.editing ? 'Editing' : 'Edit';
+  $('editBtn').querySelector('.lbl').textContent = state.editing ? 'Editing' : 'Edit';
   $('saveBtn').hidden = !editable || !(state.editing || state.dirty);
   $('saveAsBtn').hidden = !editable || !(state.editing || state.dirty);
   $('presentBtn').hidden = k !== 'slides';
   $('printBtn').hidden = !k;
   $('homeBtn').hidden = !k;
+  document.querySelector('.bar .sep').hidden = !k;
   $('docToolbarWrap').hidden = !(k === 'doc' && state.editing);
   $('pdfToolbar').hidden = k !== 'pdf';
   $('formulaBar').hidden = k !== 'sheet';
@@ -94,6 +96,7 @@ function welcome({ title, html, error = false, busy = false } = {}) {
   $('welcomeText').hidden = !!title && !html;
   $('welcomeExtra').innerHTML = busy ? '<div class="spinner" role="status" aria-label="Loading"></div>' : html || '';
   $('welcomeOpen').hidden = busy;
+  $('typeChips').hidden = !!title;
   $('recentBox').hidden = true;
   $('backupBox').hidden = true;
   $('draftBox').hidden = true;
@@ -555,9 +558,14 @@ $('sheetTools').addEventListener('click', (e) => {
   if (act && sheetView) sheetView[act]();
 });
 
-$('themeBtn').onclick = async () => {
-  $('themeBtn').textContent = themeLabel(await cycleTheme());
-};
+function paintTheme(theme) {
+  const label = 'Appearance: ' + themeLabel(theme);
+  $('themeBtn').innerHTML = icon({ light: 'sun', dark: 'moon', auto: 'auto' }[theme] || 'sun');
+  $('themeBtn').setAttribute('aria-label', label);
+  $('themeBtn').title = label + ' (click to change)';
+}
+
+$('themeBtn').onclick = async () => paintTheme(await cycleTheme());
 
 document.addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey;
@@ -580,7 +588,29 @@ addEventListener('dragenter', (e) => {
   e.preventDefault();
   depth++;
   $('dropCover').hidden = false;
+  if (depth === 1) preloadFor(e.dataTransfer);
 });
+
+// While a file is still being dragged, start loading the engine it will need.
+// Browsers reveal only the file's type (not its name) during a drag.
+const PRELOAD = [
+  [/pdf/, () => import('./pdf.js'), 'pdf'],
+  [/wordprocessingml|msword|opendocument\.text/, () => import('./docx.js'), 'docx'],
+  [/spreadsheetml|ms-excel|csv|opendocument\.spreadsheet/, () => import('./sheets.js'), 'sheets'],
+  [/presentationml|ms-powerpoint/, () => import('./slides.js'), 'slides']
+];
+const preloaded = new Set();
+function preloadFor(dt) {
+  for (const item of dt.items || []) {
+    if (item.kind !== 'file') continue;
+    const hit = PRELOAD.find(([re]) => re.test(item.type || ''));
+    if (!hit || preloaded.has(hit)) continue;
+    preloaded.add(hit);
+    hit[1]()
+      .then(() => { document.documentElement.dataset.preloaded = [...preloaded].map((h) => h[2]).join(' '); })
+      .catch(() => preloaded.delete(hit));
+  }
+}
 addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; $('dropCover').hidden = true; } });
 addEventListener('dragover', (e) => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
 addEventListener('drop', (e) => {
@@ -592,6 +622,7 @@ addEventListener('drop', (e) => {
 });
 
 // Start.
-initTheme().then((t) => ($('themeBtn').textContent = themeLabel(t)));
+applyIcons();
+initTheme().then(paintTheme);
 updateChrome();
 openFromQuery();

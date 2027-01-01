@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.4.0
+
+Speed, polish and recovery, the last step before the Chrome Web Store.
+
+- **Big spreadsheets open instantly.** Only the rows on screen are drawn, so a 50,000-row sheet opens in about two seconds and scrolls smoothly. Sheets up to 200,000 rows and 300 columns are supported.
+- **Autosave and crash recovery.** While you edit, DocDrop quietly keeps a draft on your computer a few seconds after you stop typing. If the tab or Chrome closes before you save, reopen DocDrop and pick the file from "Recover unsaved work". Drafts are deleted when you save or discard, and after 7 days.
+- **Welcome page** after installing, with a live check of the "Allow access to file URLs" setting and the auto-open switch. It can be reopened from the popup ("Setup guide").
+- **Refreshed look.** A cleaner one-row toolbar with icons for every action, a search box that no longer squeezes the file name, and a friendlier start page.
+- **New icon** and Chrome Web Store promo graphics (in the `store/` folder).
+- **Faster opening.** When you drag a file over the page, DocDrop starts loading the right engine before you let go.
+- **Spreadsheets made by other tools** (Python's openpyxl, LibreOffice, Google Sheets exports) now keep their colours and formatting. Before, a quirk in how these tools store comments made DocDrop drop all formatting. If comments still can't be read, DocDrop keeps everything else and tells you.
+- Comment boxes in spreadsheets no longer trigger a false "pictures or shapes" warning.
+- Accessibility: every button has a label for screen readers, the sheet grid announces its size, focus outlines are shown on all controls, and animations respect the "reduce motion" setting.
+- GitHub: all build actions updated to their current versions (the yellow "deprecated" warnings are gone) and builds run on Node 24.
+- Tests: speed checks for opening PDF, Word and Excel files, plus tests for big sheets, autosave recovery, the welcome page and drag-over preloading.
+
 ## 2.3.0
 
 Safety and stability release, getting DocDrop ready for the Chrome Web Store.

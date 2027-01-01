@@ -36,6 +36,8 @@ const test = base.extend({
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`chrome-extension://${extensionId}/viewer.html`);
     await expect(page.locator('#welcomeTitle')).toHaveText('Drop a file to open it');
+    // The welcome tab opens on install; keep the viewer in front like a real user would.
+    await page.bringToFront();
     page.errors = errors;
     await use(page);
   }
@@ -425,4 +427,38 @@ test('keeps colours and comments in workbooks made by other tools', async ({ vie
   expect(bg).toBe('rgb(31, 58, 77)'); // slate title bar
   await expect(viewer.locator('#notice')).toBeHidden(); // no false "pictures" warning
   await expect(viewer.locator('#status')).not.toContainText('formatting could not be read');
+});
+
+// Speed checks. The limits are generous so slow CI machines pass, but a big
+// slowdown (for example an engine loading eagerly or twice) will fail here.
+test('speed: each kind of file opens within its time limit', async ({ viewer }) => {
+  const cases = [
+    ['speed.pdf', await makePdf(5), 'application/pdf', () => viewer.locator('.pdf-page canvas').first(), 6_000],
+    ['speed.xlsx', await makeXlsx(), undefined, () => viewer.locator('.grid td[data-r="2"][data-c="1"]'), 6_000],
+    ['speed.docx', await makeDocx('Speed check text'), undefined, () => viewer.locator('#docHost').getByText('Speed check text').first(), 15_000]
+  ];
+  const times = {};
+  for (const [name, bytes, type, ready, limit] of cases) {
+    if (await viewer.locator('#homeBtn').isVisible()) await viewer.locator('#homeBtn').click();
+    const started = Date.now();
+    await dropFile(viewer, name, bytes, type);
+    await expect(ready()).toBeVisible({ timeout: limit });
+    times[name] = Date.now() - started;
+    expect(times[name], `${name} took ${times[name]} ms`).toBeLessThan(limit);
+  }
+  console.log('open times (ms):', JSON.stringify(times));
+});
+
+test('dragging a PDF over the page starts loading the PDF engine early', async ({ viewer }) => {
+  const html = viewer.locator('html');
+  await expect(html).not.toHaveAttribute('data-preloaded', /pdf/);
+  await viewer.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File(['%PDF-1.7'], 'x.pdf', { type: 'application/pdf' }));
+    document.dispatchEvent(new DragEvent('dragenter', { dataTransfer: dt, bubbles: true }));
+  });
+  await expect(viewer.locator('#dropCover')).toBeVisible();
+  await expect(html).toHaveAttribute('data-preloaded', 'pdf');
+  await viewer.evaluate(() => document.dispatchEvent(new DragEvent('dragleave', { bubbles: true })));
+  await expect(viewer.locator('#dropCover')).toBeHidden();
 });
