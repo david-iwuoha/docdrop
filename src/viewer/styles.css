@@ -642,3 +642,4 @@ input[type="checkbox"].pdf-field, input[type="radio"].pdf-field { accent-color: 
 
 /* ---------- 2.4.0: virtualized grid spacers ---------- */
 .grid tr.spacer td { padding: 0; border: 0; background: transparent; cursor: default; }
+.recent.drafts h3 { color: var(--accent); }

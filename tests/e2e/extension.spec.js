@@ -370,3 +370,29 @@ test('a 50,000-row spreadsheet opens quickly and only draws what is on screen', 
   await viewer.locator('.grid-wrap').evaluate((el) => { el.scrollTop = 0; });
   await expect(viewer.locator('.grid td[data-r="1"][data-c="7"]')).toHaveText('Merged header');
 });
+
+test('unsaved work is autosaved and can be recovered after a crash', async ({ context, extensionId, viewer }) => {
+  await viewer.evaluate(() => { window.DOCDROP_AUTOSAVE_PAUSE = 300; });
+  await openViaPicker(viewer, 'budget.xlsx', await makeXlsx());
+  await editCell(viewer, 2, 2, '7777');
+
+  // Another DocDrop tab (as after a crash) offers to recover the work.
+  const other = await context.newPage();
+  await expect(async () => {
+    await other.goto(`chrome-extension://${extensionId}/viewer.html`);
+    await expect(other.locator('#draftBox')).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
+  await expect(other.locator('#draftList')).toContainText('budget.xlsx');
+  await other.locator('#draftList button').first().click();
+  await expect(other.locator('.grid td[data-r="2"][data-c="2"]')).toHaveText('7777');
+  await expect(other.locator('#notice')).toContainText('Recovered');
+  await expect(other.locator('#unsaved')).toBeVisible();
+
+  // Saving in the first tab clears the draft.
+  await viewer.locator('#saveBtn').click();
+  await expect(viewer.locator('#status')).toContainText('Saved');
+  const third = await context.newPage();
+  await third.goto(`chrome-extension://${extensionId}/viewer.html`);
+  await expect(third.locator('#welcomeTitle')).toHaveText('Drop a file to open it');
+  await expect(third.locator('#draftBox')).toBeHidden();
+});

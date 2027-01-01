@@ -1492,8 +1492,9 @@ export class PdfView {
     return !(this.pages.length === this.sources[0].doc.numPages && this.pages.every((p, i) => p.src === 0 && p.index === i && !p.rot));
   }
 
-  async exportBlob() {
-    if (document.activeElement?.isContentEditable) document.activeElement.blur();
+  async exportBlob({ autosave = false } = {}) {
+    // A normal save finishes any text being typed; an autosave leaves the caret alone.
+    if (!autosave && document.activeElement?.isContentEditable) document.activeElement.blur();
     this.lastNote = '';
     if (!this.hasEdits()) return new Blob([this.sources[0].bytes], { type: 'application/pdf' });
 

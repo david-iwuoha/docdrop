@@ -4,6 +4,7 @@ import { kindOf, extensionOf, baseName, formatBytes, timeAgo } from '../shared/f
 import { addRecent, listRecent, getRecent, touchRecent, clearRecent } from '../shared/recent.js';
 import { initTheme, cycleTheme, themeLabel } from '../shared/theme.js';
 import { listBackups, getBackup, clearBackups } from '../shared/backups.js';
+import { saveDraft, listDrafts, getDraft, deleteDraft, clearDrafts } from '../shared/drafts.js';
 import { checkFile, sheetRisks, listWords, linkAction } from '../shared/safety.js';
 import { readLocal, readRemote, fileAccessAllowed, pickFile, fromDrop, saveFile } from './files.js';
 import { ask } from './dialog.js';
@@ -17,8 +18,17 @@ const state = {
   dirty: false,
   editing: false,
   copyOnly: false, // true when saving over the original would lose parts of it
+  draftKey: null,  // identifies this file's autosaved draft
+  lastChange: 0,
+  lastDraftAt: 0,
   view: null
 };
+
+// Every edit calls this, so autosave knows when the person last typed.
+function markChanged() {
+  state.lastChange = Date.now();
+  setDirty(true);
+}
 
 let sheetView = null;
 let docView = null;
@@ -86,7 +96,27 @@ function welcome({ title, html, error = false, busy = false } = {}) {
   $('welcomeOpen').hidden = busy;
   $('recentBox').hidden = true;
   $('backupBox').hidden = true;
-  if (!busy && !error) { renderRecent(); renderBackups(); }
+  $('draftBox').hidden = true;
+  if (!busy && !error) { renderRecent(); renderBackups(); renderDrafts(); }
+}
+
+async function renderDrafts() {
+  const items = await listDrafts();
+  const list = $('draftList');
+  list.innerHTML = '';
+  $('draftBox').hidden = !items.length || state.kind !== null;
+  for (const it of items) {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.innerHTML = '<span class="ext"></span><span class="name"></span><span class="meta"></span>';
+    b.querySelector('.ext').textContent = extensionOf(it.name).toUpperCase();
+    b.querySelector('.name').textContent = it.name;
+    b.querySelector('.meta').textContent = `autosaved ${timeAgo(it.savedAt)}`;
+    b.onclick = () => openDraft(it.id);
+    li.appendChild(b);
+    list.appendChild(li);
+  }
 }
 
 function notice(text) {
@@ -136,13 +166,15 @@ async function renderRecent() {
 
 async function confirmDiscard() {
   if (!state.dirty) return true;
-  return ask({
+  const ok = await ask({
     title: 'Discard your changes?',
     text: 'You have unsaved changes. If you open another file now, they will be lost.',
     ok: 'Discard changes',
     cancel: 'Keep editing',
     danger: true
   });
+  if (ok) deleteDraft(state.draftKey);
+  return ok;
 }
 
 function teardown() {
@@ -169,7 +201,7 @@ async function getSheetView() {
       tabsEl: $('sheetTabs'),
       refEl: $('cellRef'),
       formulaEl: $('formula'),
-      onDirty: () => setDirty(true),
+      onDirty: markChanged,
       onStatus: (t) => status(t)
     });
   }
@@ -182,7 +214,7 @@ async function getDocView() {
     docView = new DocxView({
       host: $('docHost'),
       toolbarHost: $('docToolbar'),
-      onDirty: () => setDirty(true),
+      onDirty: markChanged,
       onError: (e) => status(e?.message || 'Something went wrong in the document.', true)
     });
   }
@@ -206,14 +238,14 @@ async function getPdfView() {
     pdfView = new PdfView({
       host: $('pdfHost'),
       toolbarHost: $('pdfToolbar'),
-      onDirty: () => setDirty(true),
+      onDirty: markChanged,
       onStatus: (t) => status(t)
     });
   }
   return pdfView;
 }
 
-async function openBuffer(buf, name, { handle = null, remember = true } = {}) {
+async function openBuffer(buf, name, { handle = null, remember = true, draftKey = null } = {}) {
   const kind = kindOf(name);
   if (!kind) {
     return welcome({
@@ -269,6 +301,9 @@ async function openBuffer(buf, name, { handle = null, remember = true } = {}) {
     }
     state.kind = kind;
     state.handle = handle;
+    state.draftKey = draftKey || `${name}|${buf.byteLength}|${Date.now()}`;
+    state.lastChange = 0;
+    state.lastDraftAt = 0;
     updateChrome();
     if (remember) addRecent(name, new Blob([buf]));
     if (kind === 'sheet') $('sheetHost').querySelector('.grid-wrap')?.focus();
@@ -292,6 +327,17 @@ function escapeHtml(s) {
 async function openFile(file, handle = null) {
   if (!file || !(await confirmDiscard())) return;
   await openBuffer(await file.arrayBuffer(), file.name, { handle });
+}
+
+async function openDraft(id) {
+  if (!(await confirmDiscard())) return;
+  const it = await getDraft(id);
+  if (!it) return status('That unsaved work is no longer available.', true);
+  await openBuffer(await it.blob.arrayBuffer(), it.name, { remember: false, draftKey: it.id });
+  if (state.kind) {
+    markChanged(); // recovered work still needs saving
+    notice('Recovered your unsaved changes. Use Save as to keep them as a file.');
+  }
 }
 
 async function openBackup(id) {
@@ -352,9 +398,8 @@ async function toggleEdit() {
 
 async function save(saveAs = false) {
   if (!state.view || !EDITABLE.includes(state.kind)) return;
-  const name = state.kind === 'sheet' ? sheetView.outputName() : state.name;
-  const produce = () =>
-    state.kind === 'sheet' ? sheetView.exportBlob() : state.kind === 'pdf' ? pdfView.exportBlob() : docView.exportDocx();
+  const name = saveName();
+  const produce = () => produceBlob();
   try {
     status('Saving...');
     const copyOnly = state.kind === 'sheet' && state.copyOnly;
@@ -371,6 +416,7 @@ async function save(saveAs = false) {
       if (sheetView && state.kind === 'sheet') { sheetView.name = result.name; sheetView.ext = extensionOf(result.name); }
     }
     setDirty(false);
+    deleteDraft(state.draftKey); // saved, so the autosaved draft is no longer needed
     updateChrome();
     const note = state.kind === 'pdf' ? pdfView.lastNote : '';
     const saved = result.backedUp
@@ -382,6 +428,45 @@ async function save(saveAs = false) {
     status('Could not save: ' + (err?.message || 'unknown error'), true);
   }
 }
+
+function saveName() {
+  return state.kind === 'sheet' ? sheetView.outputName() : state.name;
+}
+
+function produceBlob(opts = {}) {
+  if (state.kind === 'sheet') return sheetView.exportBlob();
+  if (state.kind === 'pdf') return pdfView.exportBlob(opts);
+  return docView.exportDocx();
+}
+
+// ---------- autosave ----------
+// Runs only after a pause in typing and when the browser is idle, so it never
+// slows down editing. Drafts are cleared when the file is saved or discarded.
+const AUTOSAVE_PAUSE = () => window.DOCDROP_AUTOSAVE_PAUSE ?? 8000;
+let autosaving = false;
+
+function autosaveTick() {
+  if (autosaving || !state.dirty || !state.view || !EDITABLE.includes(state.kind) || !state.draftKey) return;
+  if (Date.now() - state.lastChange < AUTOSAVE_PAUSE()) return;
+  if (state.lastDraftAt >= state.lastChange) return; // nothing new since the last draft
+  autosaving = true;
+  const started = Date.now();
+  const key = state.draftKey;
+  const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 200));
+  idle(async () => {
+    try {
+      const blob = await produceBlob({ autosave: true });
+      if (state.draftKey === key && state.dirty && (await saveDraft({ id: key, name: saveName(), blob }))) {
+        state.lastDraftAt = started;
+      }
+    } catch (e) {
+      console.warn('DocDrop: autosave skipped', e);
+    } finally {
+      autosaving = false;
+    }
+  }, { timeout: 5000 });
+}
+setInterval(autosaveTick, 2000);
 
 function print() {
   if (state.kind === 'doc') docView.print(state.name);
@@ -443,6 +528,10 @@ $('search').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { $('search').value = ''; $('searchCount').textContent = ''; }
 });
 $('clearRecent').onclick = async () => { await clearRecent(); renderRecent(); };
+$('clearDrafts').onclick = async () => {
+  const sure = await ask({ title: 'Discard all unsaved work?', text: 'The autosaved changes will be deleted. This cannot be undone.', ok: 'Discard all', danger: true });
+  if (sure) { await clearDrafts(); renderDrafts(); }
+};
 $('clearBackups').onclick = async () => {
   const sure = await ask({ title: 'Clear all backups?', text: 'The saved old versions will be deleted. Your current files are not affected.', ok: 'Clear backups', danger: true });
   if (sure) { await clearBackups(); renderBackups(); }
