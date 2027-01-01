@@ -2,7 +2,17 @@
 
 Open, edit and present PDF and Office files right in Chrome. Word documents keep their real layout while you edit them, spreadsheets keep their formatting when you save, and PowerPoint decks play as a full-screen slideshow. Everything runs inside the extension: your files never leave your computer.
 
-![DocDrop opening a Word document](Docs/screenshot.png)
+![DocDrop opening a PDF, a Word document, a spreadsheet and a slideshow](store/demo.gif)
+
+**[Website](https://david-iwuoha.github.io/docdrop/) · [Install](https://david-iwuoha.github.io/docdrop/install.html) · [Privacy policy](https://david-iwuoha.github.io/docdrop/privacy.html) · [What's new](CHANGELOG.md)**
+
+## Why DocDrop is safe
+
+- **Nothing is uploaded.** Files are opened, edited and saved only on your computer. DocDrop has no servers, no accounts and no analytics, and it never contacts the internet. Automated tests check this on every change.
+- **Minimal permissions.** DocDrop asks only for what it needs (downloads, storage, the active tab and access to files you open), and the build fails if a new permission is ever added.
+- **No remote code.** Everything DocDrop runs ships inside the extension and is checked before each release.
+- **Your work is protected.** The previous version of a file is kept for 7 days before it is overwritten, and unsaved work is autosaved.
+- **Open for anyone to check.** The full source code is here, under the AGPL-3.0 licence. Security reports are welcome; see [SECURITY.md](SECURITY.md).
 
 ## What it does
 
@@ -42,10 +52,10 @@ On a Mac, use Cmd instead of Ctrl.
 
 ## Installing
 
-### From a release (easiest)
+### From a release (easiest, until the store listings are live)
 
 1. Download the latest `docdrop-vX.Y.Z.zip` from the [Releases](../../releases) page and unzip it.
-2. Go to `chrome://extensions` and turn on **Developer mode**.
+2. Go to `chrome://extensions` (or `edge://extensions` in Edge) and turn on **Developer mode**.
 3. Click **Load unpacked** and choose the unzipped folder (the one containing `manifest.json`).
 4. Click **Details** on DocDrop and turn on **Allow access to file URLs**, so downloads can open automatically.
 
@@ -98,6 +108,10 @@ DocDrop has no servers, no accounts, no analytics and no ads. Files are opened a
 ## Backups
 
 Before DocDrop overwrites a file, it keeps the previous version for 7 days. If a save goes wrong, open the DocDrop tab, find the file under **Backups**, open it, and use **Save as**.
+
+## Website
+
+The website in `docs/` is published with GitHub Pages. It is built by `python3 scripts/make-site.py`, which also copies in the privacy policy, screenshots and demo from `store/`. Run it again after changing any of those.
 
 ## Project structure
 

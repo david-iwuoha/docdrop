@@ -1,3 +1,4 @@
+import { SOURCE_URL, PRIVACY_URL } from '../shared/links.js';
 // Welcome page shown once after install: walks through the one setting
 // Chrome requires, and ticks it off live when it's done.
 import './welcome.css';
@@ -38,3 +39,6 @@ chrome.storage.onChanged.addListener((changes) => { if (changes.enabled) refresh
 initTheme();
 refreshFiles();
 refreshAuto();
+
+document.getElementById('sourceLink').href = SOURCE_URL;
+document.getElementById('privacyLink').href = PRIVACY_URL;

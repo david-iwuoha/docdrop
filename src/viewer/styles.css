@@ -693,3 +693,17 @@ select:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+.tip {
+  display: flex; align-items: center; gap: 12px; padding: 8px 16px;
+  background: #E6F4F0; color: #17443B; border-bottom: 1px solid #A9D8CC; font-size: 13px;
+}
+.tip span { flex: 1; }
+.tip a { color: #17443B; font-weight: 600; }
+.tip .link { color: #17443B; }
+:root[data-theme="dark"] .tip { background: #163530; color: #CDEDE5; border-color: #2B5A51; }
+:root[data-theme="dark"] .tip a, :root[data-theme="dark"] .tip .link { color: #8FD3C5; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .tip { background: #163530; color: #CDEDE5; border-color: #2B5A51; }
+  :root:not([data-theme="light"]) .tip a, :root:not([data-theme="light"]) .tip .link { color: #8FD3C5; }
+}

@@ -1,3 +1,4 @@
+import { SOURCE_URL } from '../shared/links.js';
 // DocDrop popup: on/off switch, open the DocDrop tab, recent files.
 import './popup.css';
 import { listRecent, recentEnabled, setRecentEnabled } from '../shared/recent.js';
@@ -81,3 +82,5 @@ $('rememberRecent').addEventListener('change', async (e) => {
     $('recentBox').hidden = true;
   }
 });
+
+document.getElementById('sourceLink').href = SOURCE_URL;

@@ -74,3 +74,7 @@ a.link { color: var(--accent); font-size: 12px; text-decoration: none; }
 a.link:hover { text-decoration: underline; }
 footer { gap: 10px; }
 footer span { margin-right: auto; }
+
+.trust { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 14px 0 0; font-size: 12px; color: var(--muted); }
+.trust > *::before { content: "\2713\00a0"; color: var(--accent); font-weight: 700; }
+.trust a { color: var(--muted); }

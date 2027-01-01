@@ -198,7 +198,10 @@ export class PdfView {
 
   layoutPages() {
     const sc = this.scroll;
-    const ratio = sc.scrollHeight ? (sc.scrollTop + sc.clientHeight / 2) / sc.scrollHeight : 0;
+    // Keep the reader's place when pages are redrawn (zoom, edits). Someone at
+    // the very top stays at the top, so a file always opens on page 1.
+    const atTop = sc.scrollTop < 2;
+    const ratio = !atTop && sc.scrollHeight ? (sc.scrollTop + sc.clientHeight / 2) / sc.scrollHeight : 0;
     this.observer?.disconnect();
     for (const pe of this.pageEls.values()) pe.task?.cancel();
     this.pageEls.clear();

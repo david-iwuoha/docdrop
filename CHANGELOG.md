@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.0.0
+
+Ready for the stores, and for people to find DocDrop.
+
+- **PDFs open on page 1.** Before, a PDF with form fields could open scrolled partway down the document. Fixed, with a test.
+- **DocDrop's promises, where you can see them.** The popup and welcome page now show that nothing is uploaded, that DocDrop works offline, and link to the source code and privacy policy.
+- **What's new.** After a feature update, the start page shows a quiet note linking to a new "What's new" page. No tab opens by itself, and small fixes don't trigger it.
+- **Review request, done politely.** Once DocDrop is on the store, it will ask for a review once, after a few successful saves. Until then it never asks.
+- **Website** in `docs/` for GitHub Pages: home page with a demo, install guide, privacy policy, and two help pages.
+- **Store kit:** rewritten listing text for Chrome and Edge, five 1280 x 800 screenshots, a demo video and GIF, and launch post drafts in `launch/POSTS.md`.
+- **Permission lock:** the build now also fails if optional permissions are added, since asking users for new permissions switches the extension off until they accept.
+- README: demo at the top and a "Why DocDrop is safe" section. Privacy policy: mentions PDFs, Edge, the small counters and the links DocDrop shows.
+
 ## 2.4.0
 
 Speed, polish and recovery, the last step before the Chrome Web Store.
