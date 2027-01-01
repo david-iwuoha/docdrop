@@ -1,3 +1,4 @@
+import { isFeatureUpdate } from './shared/nudges.js';
 // DocDrop background worker: on/off state, the drop tab, and opening downloads.
 const SUPPORTED = ['pdf', 'docx', 'xlsx', 'xlsm', 'xls', 'ods', 'csv', 'pptx', 'ppt', 'ppsx', 'pptm'];
 const VIEWER = chrome.runtime.getURL('viewer.html');
@@ -27,10 +28,15 @@ async function openDropTab() {
   }
 }
 
-chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+chrome.runtime.onInstalled.addListener(async ({ reason, previousVersion }) => {
   showBadge(await isOn());
   // First install: show the welcome page with the one setting Chrome requires.
   if (reason === 'install') chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
+  // After a feature update, DocDrop's start page shows a quiet "what's new" note.
+  // No tab is opened, so updates never interrupt anyone.
+  if (reason === 'update' && isFeatureUpdate(previousVersion, chrome.runtime.getManifest().version)) {
+    await chrome.storage.local.set({ updatedTo: chrome.runtime.getManifest().version });
+  }
 });
 chrome.runtime.onStartup.addListener(async () => showBadge(await isOn()));
 

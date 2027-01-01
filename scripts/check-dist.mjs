@@ -28,6 +28,9 @@ const allowed = ['downloads', 'storage', 'activeTab'];
 for (const perm of manifest.permissions || []) {
   if (!allowed.includes(perm)) problems.push(`manifest.json: unexpected permission "${perm}". Add it to scripts/check-dist.mjs only if it is really needed.`);
 }
+for (const perm of [...(manifest.optional_permissions || []), ...(manifest.optional_host_permissions || [])]) {
+  problems.push(`manifest.json: optional permission "${perm}". Asking users for new permissions switches DocDrop off until they accept; avoid it.`);
+}
 for (const host of manifest.host_permissions || []) {
   if (host !== 'file:///*') problems.push(`manifest.json: unexpected host permission "${host}"`);
 }

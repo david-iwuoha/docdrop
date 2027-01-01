@@ -9,6 +9,8 @@ import { checkFile, sheetRisks, listWords, linkAction } from '../shared/safety.j
 import { readLocal, readRemote, fileAccessAllowed, pickFile, fromDrop, saveFile } from './files.js';
 import { ask } from './dialog.js';
 import { icon, applyIcons } from '../shared/icons.js';
+import { pendingWhatsNew, markWhatsNewSeen, countSave, markReviewAsked } from '../shared/nudges.js';
+import { storeUrl } from '../shared/links.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -100,7 +102,7 @@ function welcome({ title, html, error = false, busy = false } = {}) {
   $('recentBox').hidden = true;
   $('backupBox').hidden = true;
   $('draftBox').hidden = true;
-  if (!busy && !error) { renderRecent(); renderBackups(); renderDrafts(); }
+  if (!busy && !error) { renderRecent(); renderBackups(); renderDrafts(); showWhatsNew(); }
 }
 
 async function renderDrafts() {
@@ -120,6 +122,30 @@ async function renderDrafts() {
     li.appendChild(b);
     list.appendChild(li);
   }
+}
+
+// A one-line message with a link, for "what's new" and the review request.
+let tipDismiss = null;
+function tip(text, linkText, href, onDismiss) {
+  $('tipText').textContent = text;
+  $('tipLink').textContent = linkText;
+  $('tipLink').href = href;
+  $('tip').hidden = false;
+  tipDismiss = onDismiss;
+}
+function hideTip() {
+  $('tip').hidden = true;
+  const fn = tipDismiss;
+  tipDismiss = null;
+  fn?.();
+}
+$('tipClose').onclick = hideTip;
+$('tipLink').addEventListener('click', () => setTimeout(hideTip, 0));
+
+async function showWhatsNew() {
+  const version = await pendingWhatsNew();
+  if (!version || !$('tip').hidden) return;
+  tip(`DocDrop was updated to ${version}.`, "See what's new", chrome.runtime.getURL('whatsnew.html'), () => markWhatsNewSeen(version));
 }
 
 function notice(text) {
@@ -426,6 +452,10 @@ async function save(saveAs = false) {
       ? `Saved ${result.name}. The previous version is kept in Backups for 7 days.`
       : 'Saved ' + result.name + '.';
     status(note ? `${saved} ${note}` : saved);
+    if (await countSave()) {
+      markReviewAsked(); // asked once, whatever the answer
+      tip('Enjoying DocDrop? A short review helps other people find it.', 'Leave a review', storeUrl(), null);
+    }
   } catch (err) {
     console.error(err);
     status('Could not save: ' + (err?.message || 'unknown error'), true);

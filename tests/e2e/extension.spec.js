@@ -462,3 +462,67 @@ test('dragging a PDF over the page starts loading the PDF engine early', async (
   await viewer.evaluate(() => document.dispatchEvent(new DragEvent('dragleave', { bubbles: true })));
   await expect(viewer.locator('#dropCover')).toBeHidden();
 });
+
+test('the popup and welcome page show the privacy promises with working links', async ({ context, extensionId }) => {
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  await expect(popup.locator('#trust')).toContainText('Nothing is uploaded');
+  await expect(popup.locator('#sourceLink')).toHaveAttribute('href', 'https://github.com/david-iwuoha/docdrop');
+  const welcome = await context.newPage();
+  await welcome.goto(`chrome-extension://${extensionId}/welcome.html`);
+  await expect(welcome.locator('#privacyLink')).toHaveAttribute('href', /david-iwuoha\.github\.io\/docdrop\/privacy\.html$/);
+});
+
+test('after a feature update the start page links to what is new, once', async ({ viewer, extensionId }) => {
+  await expect(viewer.locator('#tip')).toBeHidden();
+  await viewer.evaluate(() => chrome.storage.local.set({ updatedTo: '3.0.0' }));
+  await viewer.reload();
+  await expect(viewer.locator('#tipText')).toHaveText('DocDrop was updated to 3.0.0.');
+  await expect(viewer.locator('#tipLink')).toHaveAttribute('href', `chrome-extension://${extensionId}/whatsnew.html`);
+  await viewer.locator('#tipClose').click();
+  await expect(viewer.locator('#tip')).toBeHidden();
+  await viewer.reload();
+  await expect(viewer.locator('#welcomeTitle')).toBeVisible();
+  await expect(viewer.locator('#tip')).toBeHidden();
+
+  const news = await viewer.context().newPage();
+  await news.goto(`chrome-extension://${extensionId}/whatsnew.html`);
+  await expect(news.locator('h1')).toContainText('3.0.0');
+});
+
+// Changes a cell when edit mode is already on.
+async function typeCell(page, r, c, value) {
+  await page.locator(`.grid td[data-r="${r}"][data-c="${c}"]`).click();
+  await page.locator('#formula').fill(value);
+  await page.locator('#formula').press('Enter');
+  await expect(page.locator('#unsaved')).toBeVisible();
+}
+
+test('asks for a review once, after a few saves, and only when a store link exists', async ({ viewer }) => {
+  // No store link yet: saving never asks.
+  await viewer.evaluate(() => chrome.storage.local.set({ saveCount: 5 }));
+  await openViaPicker(viewer, 'a.xlsx', await makeXlsx());
+  await editCell(viewer, 2, 2, '1300');
+  await viewer.locator('#saveBtn').click();
+  await expect(viewer.locator('#status')).toContainText('Saved');
+  await expect(viewer.locator('#tip')).toBeHidden();
+
+  // With a store link, the next save asks once.
+  await viewer.evaluate(() => { window.DOCDROP_STORE_URL = 'https://example.invalid/docdrop'; });
+  await typeCell(viewer, 2, 2, '1400');
+  await viewer.locator('#saveBtn').click();
+  await expect(viewer.locator('#tipLink')).toHaveText('Leave a review');
+  await expect(viewer.locator('#tipLink')).toHaveAttribute('href', 'https://example.invalid/docdrop');
+  await viewer.locator('#tipClose').click();
+  await typeCell(viewer, 2, 2, '1500');
+  await viewer.locator('#saveBtn').click();
+  await expect(viewer.locator('#status')).toContainText('Saved');
+  await expect(viewer.locator('#tip')).toBeHidden();
+});
+
+test('a PDF opens at the top of page 1', async ({ viewer }) => {
+  await dropFile(viewer, 'rare-fonts.pdf', readFileSync(new URL('./files/rare-fonts.pdf', import.meta.url)), 'application/pdf');
+  await expect(viewer.locator('.pdf-page canvas').first()).toBeVisible();
+  await viewer.waitForTimeout(800);
+  expect(await viewer.locator('.pdf-scroll').evaluate((el) => el.scrollTop)).toBeLessThan(2);
+});
