@@ -68,3 +68,5 @@ button.secondary {
 button.secondary:hover { background: var(--panel-2); }
 button.secondary:disabled { opacity: 0.6; cursor: default; }
 .msg { margin: 8px 0 0; font-size: 12.5px; color: #B3413E; }
+.check { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 0; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+.check input { margin: 2px 0 0; accent-color: var(--accent); }

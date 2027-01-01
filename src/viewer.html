@@ -33,6 +33,7 @@
       <button type="button" id="saveAsBtn" hidden>Save as</button>
       <button type="button" id="presentBtn" class="primary" hidden>Slideshow</button>
       <button type="button" id="printBtn" hidden>Print</button>
+      <button type="button" id="homeBtn" title="Back to the DocDrop start page (recent files and backups)">Home</button>
       <button type="button" id="openBtn">Open New File</button>
       <button type="button" id="themeBtn" title="Change appearance">Light</button>
     </div>
@@ -57,6 +58,11 @@
     </div>
   </div>
 
+  <div class="notice" id="notice" role="status" hidden>
+    <span id="noticeText"></span>
+    <button type="button" class="link" id="noticeClose" aria-label="Dismiss this message">Dismiss</button>
+  </div>
+
   <main id="stage">
     <section id="welcome" class="welcome">
       <div class="dropcard">
@@ -71,6 +77,14 @@
           <button type="button" class="link" id="clearRecent">Clear list</button>
         </div>
         <ul id="recentList"></ul>
+      </div>
+      <div class="recent" id="backupBox" hidden>
+        <div class="recent-head">
+          <h3>Backups</h3>
+          <button type="button" class="link" id="clearBackups">Clear backups</button>
+        </div>
+        <p class="recent-note">Before DocDrop overwrites a file, it keeps the old version here for 7 days. Click one to open it, then use Save as.</p>
+        <ul id="backupList"></ul>
       </div>
     </section>
     <div id="docHost" class="host" hidden></div>

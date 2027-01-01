@@ -30,12 +30,16 @@ async function openDropTab() {
 chrome.runtime.onInstalled.addListener(async () => showBadge(await isOn()));
 chrome.runtime.onStartup.addListener(async () => showBadge(await isOn()));
 
-chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  // Only DocDrop's own pages may send commands.
+  const ours = sender.id === chrome.runtime.id && (!sender.url || sender.url.startsWith(chrome.runtime.getURL('')));
+  if (!ours || !msg || typeof msg.type !== 'string') return false;
   (async () => {
     if (msg.type === 'setEnabled') {
-      await chrome.storage.local.set({ enabled: msg.enabled });
-      await showBadge(msg.enabled);
-      if (msg.enabled) await openDropTab();
+      const on = msg.enabled === true;
+      await chrome.storage.local.set({ enabled: on });
+      await showBadge(on);
+      if (on) await openDropTab();
     } else if (msg.type === 'openDropTab') {
       await openDropTab();
     }

@@ -1,7 +1,9 @@
-node_modules/
+node_modules
 dist/
 *.zip
 *.crx
 *.pem
 .DS_Store
 Thumbs.db
+test-results/
+playwright-report/

@@ -1,6 +1,6 @@
 // DocDrop popup: on/off switch, open the DocDrop tab, recent files.
 import './popup.css';
-import { listRecent } from '../shared/recent.js';
+import { listRecent, recentEnabled, setRecentEnabled } from '../shared/recent.js';
 import { extensionOf } from '../shared/formats.js';
 import { initTheme, cycleTheme, themeLabel } from '../shared/theme.js';
 
@@ -71,3 +71,13 @@ listRecent().then((items) => {
 
 initTheme().then((t) => ($('themeBtn').textContent = themeLabel(t)));
 $('themeBtn').onclick = async () => ($('themeBtn').textContent = themeLabel(await cycleTheme()));
+
+// Privacy: the recent list keeps copies of files, so people can switch it off.
+recentEnabled().then((on) => ($('rememberRecent').checked = on));
+$('rememberRecent').addEventListener('change', async (e) => {
+  await setRecentEnabled(e.target.checked);
+  if (!e.target.checked) {
+    $('recentList').innerHTML = '';
+    $('recentBox').hidden = true;
+  }
+});

@@ -1,27 +1,35 @@
 {
   "name": "docdrop",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
-  "description": "Open, edit and present Word, Excel and PowerPoint files right in Chrome.",
+  "description": "Open, edit and present PDF, Word, Excel and PowerPoint files right in Chrome.",
   "license": "AGPL-3.0-only",
   "author": "Dave",
   "type": "module",
   "scripts": {
     "build": "vite build",
     "watch": "vite build --watch",
-    "package": "npm run build && cd dist && zip -qr ../docdrop-v$npm_package_version.zip . && echo \"Created docdrop-v$npm_package_version.zip\""
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "check:dist": "node scripts/check-dist.mjs",
+    "verify": "npm test && npm run build && npm run check:dist && npm run test:e2e",
+    "package": "npm run build && npm run check:dist && cd dist && zip -qr ../docdrop-v$npm_package_version.zip . && echo \"Created docdrop-v$npm_package_version.zip\""
   },
   "dependencies": {
-    "exceljs": "latest",
-    "mupdf": "^1.28.1",
-    "pdf-lib": "^1.17.1",
-    "pdfjs-dist": "^5.7.284",
-    "pptx-vanilla-viewer": "latest",
-    "superdoc": "latest",
-    "three": "latest",
+    "@pdf-lib/fontkit": "1.1.1",
+    "exceljs": "4.4.0",
+    "mupdf": "1.28.1",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "5.7.284",
+    "pptx-vanilla-viewer": "3.7.0",
+    "superdoc": "2.18.0",
+    "three": "0.186.1",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
-    "vite": "latest"
+    "@playwright/test": "1.63.0",
+    "jszip": "3.10.2",
+    "vite": "8.3.1",
+    "vitest": "3.2.7"
   }
 }

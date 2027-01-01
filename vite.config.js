@@ -7,7 +7,7 @@ const stub = here('./src/shared/node-canvas-stub.js');
 
 // Copies files the extension needs at runtime, plus the licence and notice
 // files of bundled libraries (their licences ask for this when redistributed).
-const LICENSED = ['superdoc', 'pptx-vanilla-viewer', 'exceljs', 'xlsx', 'three', 'pdfjs-dist', 'pdf-lib', 'mupdf'];
+const LICENSED = ['superdoc', 'pptx-vanilla-viewer', 'exceljs', 'xlsx', 'three', 'pdfjs-dist', 'pdf-lib', '@pdf-lib/fontkit', 'mupdf'];
 function copyExtras() {
   return {
     name: 'docdrop-copy-extras',
@@ -26,7 +26,7 @@ function copyExtras() {
       for (const pkg of LICENSED) {
         for (const f of ['LICENSE', 'LICENSE.md', 'LICENSE.txt', 'COPYING', 'NOTICE', 'NOTICE.md']) {
           const src = here(`./node_modules/${pkg}/${f}`);
-          if (existsSync(src)) copyFileSync(src, `${out}/${pkg}-${f}`);
+          if (existsSync(src)) copyFileSync(src, `${out}/${pkg.replace("/", "-")}-${f}`);
         }
       }
     }

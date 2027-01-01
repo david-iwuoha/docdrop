@@ -1,5 +1,7 @@
 // Reading files into DocDrop and saving them back out.
 import { PICKER_TYPES } from '../shared/formats.js';
+import { addBackup } from '../shared/backups.js';
+import { LIMITS } from '../shared/safety.js';
 
 // "C:\Users\me\Downloads\a b.docx" or "/Users/me/a.docx" -> file:/// URL
 export function toFileUrl(path) {
@@ -34,8 +36,10 @@ export async function readRemote(url) {
     });
   }
   if (!/^https?:/i.test(url || '')) throw new Error('no url');
-  const res = await fetch(url, { credentials: 'include' });
+  const res = await fetch(url, { credentials: 'include', redirect: 'follow' });
   if (!res.ok) throw new Error('HTTP ' + res.status);
+  const length = Number(res.headers.get('content-length') || 0);
+  if (length > LIMITS.fileBytes) throw new Error('too large');
   return res.arrayBuffer();
 }
 
@@ -85,46 +89,83 @@ function typeFor(name) {
 }
 
 async function writeTo(handle, blob) {
+  // Chrome writes to a temporary file and only swaps it in on close(),
+  // so a crash mid-save can never leave a half-written file behind.
   const w = await handle.createWritable();
-  await w.write(blob);
-  await w.close();
+  try {
+    await w.write(blob);
+    await w.close();
+  } catch (e) {
+    try { await w.abort(); } catch { /* already closed */ }
+    throw e;
+  }
+}
+
+// Keeps a copy of whatever is in the file right now, before it is replaced.
+async function backupExisting(handle) {
+  try {
+    const current = await handle.getFile();
+    if (!current.size) return false;
+    return await addBackup(handle.name, current);
+  } catch {
+    return false;
+  }
+}
+
+async function sameFile(a, b) {
+  try { return !!(a && b && (await a.isSameEntry(b))); } catch { return false; }
+}
+
+export function copyName(name) {
+  const m = /^(.*?)(\.[^.]+)?$/.exec(name);
+  return `${m[1]} (edited)${m[2] || ''}`;
 }
 
 /**
  * Save a file. `produce` is an async function returning a Blob; it is called only
  * after permission or a location has been granted, so the browser keeps the click.
- * Returns { handle, name } on success, or null if cancelled.
+ * With `copyOnly`, the original file is never overwritten.
+ * Returns { handle, name, backedUp } on success, or null if cancelled.
  */
-export async function saveFile({ name, handle, saveAs, produce }) {
-  // 1. Overwrite the file we opened, if we have permission.
-  if (handle && !saveAs && handle.name === name) {
+export async function saveFile({ name, handle, saveAs, produce, copyOnly = false }) {
+  // 1. Overwrite the file we opened, if allowed and we have permission.
+  if (handle && !saveAs && !copyOnly && handle.name === name) {
     let perm = await handle.queryPermission?.({ mode: 'readwrite' });
     if (perm !== 'granted') perm = await handle.requestPermission?.({ mode: 'readwrite' });
     if (perm === 'granted') {
-      await writeTo(handle, await produce());
-      return { handle, name: handle.name };
+      const blob = await produce();
+      const backedUp = await backupExisting(handle);
+      await writeTo(handle, blob);
+      return { handle, name: handle.name, backedUp };
     }
   }
+
+  const suggested = copyOnly ? copyName(name) : name;
 
   // 2. Ask where to save.
   if (window.showSaveFilePicker) {
     let target;
     try {
-      target = await window.showSaveFilePicker({ suggestedName: name, types: typeFor(name), startIn: handle || 'downloads' });
+      target = await window.showSaveFilePicker({ suggestedName: suggested, types: typeFor(name), startIn: handle || 'downloads' });
     } catch (e) {
       if (e.name === 'AbortError') return null;
       target = null;
     }
     if (target) {
-      await writeTo(target, await produce());
-      return { handle: target, name: target.name };
+      if (copyOnly && (await sameFile(target, handle))) {
+        throw new Error('To protect your original file, please save the copy under a different name.');
+      }
+      const blob = await produce();
+      const backedUp = await backupExisting(target);
+      await writeTo(target, blob);
+      return { handle: target, name: target.name, backedUp };
     }
   }
 
-  // 3. Last resort: a normal download with a Save As window.
+  // 3. Last resort: a normal download with a Save As window (never overwrites).
   const blob = await produce();
   const url = URL.createObjectURL(blob);
-  await chrome.downloads.download({ url, filename: name, saveAs: true, conflictAction: 'uniquify' });
+  await chrome.downloads.download({ url, filename: suggested, saveAs: true, conflictAction: 'uniquify' });
   setTimeout(() => URL.revokeObjectURL(url), 60000);
-  return { handle: null, name };
+  return { handle: null, name: suggested, backedUp: false };
 }

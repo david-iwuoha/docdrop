@@ -2,6 +2,7 @@
 // (.xls, .ods, .csv) and formats numbers and dates the way Excel shows them.
 import ExcelJS from 'exceljs';
 import * as XLSX from 'xlsx';
+import { ask } from './dialog.js';
 
 const MAX_CELLS = 250000;
 const MAX_ROWS = 10000;
@@ -512,10 +513,10 @@ export class SheetView {
   insertCol() { const c = this.sel.c; this.structural((ws) => ws.spliceColumns(c + 1, 0, []), `Column inserted after ${colLetter(c)}.`); }
   deleteCol() { const c = this.sel.c; this.structural((ws) => ws.spliceColumns(c, 1), `Column ${colLetter(c)} deleted.`); }
 
-  rename(i) {
+  async rename(i) {
     if (!this.editing) return this.onStatus('Turn on Edit to rename sheets.');
     const ws = this.wb.worksheets[i];
-    const name = prompt('Rename sheet', ws.name);
+    const name = await ask({ title: 'Rename sheet', ok: 'Rename', input: true, value: ws.name });
     if (name == null) return;
     const clean = name.trim();
     if (!clean || clean.length > 31 || /[\\/?*[\]:]/.test(clean)) {

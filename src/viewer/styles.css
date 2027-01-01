@@ -602,3 +602,40 @@ input[type="checkbox"].pdf-field, input[type="radio"].pdf-field { accent-color: 
 .pdf-modal-actions button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
 
 @media print { #pdfToolbar, .pdf-pages { display: none !important; } }
+
+/* ---------- 2.3.0: notice bar, backups, in-app dialogs ---------- */
+.notice {
+  display: flex; align-items: center; gap: 12px; padding: 8px 16px;
+  background: #FDF4E3; color: #5A4214; border-bottom: 1px solid #EBCB8B; font-size: 13px;
+}
+.notice span { flex: 1; }
+.notice .link { color: #7A5410; font-weight: 600; }
+:root[data-theme="dark"] .notice { background: #3A3020; color: #F2DDB0; border-color: #5E4A26; }
+:root[data-theme="dark"] .notice .link { color: #F2C98A; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .notice { background: #3A3020; color: #F2DDB0; border-color: #5E4A26; }
+  :root:not([data-theme="light"]) .notice .link { color: #F2C98A; }
+}
+.recent-note { margin: -2px 0 8px; font-size: 12.5px; color: var(--muted); }
+
+.dd-dialog-back {
+  position: fixed; inset: 0; z-index: 300; display: grid; place-items: center;
+  background: rgba(15, 25, 32, 0.5); padding: 16px;
+}
+.dd-dialog {
+  width: min(440px, 100%); padding: 20px 22px 18px; border-radius: 12px;
+  background: var(--panel); color: var(--ink); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
+}
+.dd-dialog h2 { margin: 0 0 6px; font-size: 17px; }
+.dd-dialog-text { margin: 0 0 14px; color: var(--muted); overflow-wrap: anywhere; }
+.dd-dialog-input {
+  width: 100%; height: 36px; margin: 0 0 14px; padding: 0 10px; border: 1px solid var(--line);
+  border-radius: 6px; background: var(--panel); color: var(--ink); font: inherit;
+}
+.dd-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.dd-dialog-actions button {
+  height: 34px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--ink); font-weight: 600;
+}
+.dd-dialog-actions .dd-ok { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.dd-dialog-actions .dd-ok.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
