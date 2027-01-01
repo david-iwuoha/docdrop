@@ -3,6 +3,7 @@
 import ExcelJS from 'exceljs';
 import * as XLSX from 'xlsx';
 import { ask } from './dialog.js';
+import { normalizeComments, withoutComments } from './xlsx-repair.js';
 
 // Only the rows on screen are drawn, so very large sheets stay fast.
 const MAX_ROWS = 200000;
@@ -212,19 +213,40 @@ export class SheetView {
     this.name = name;
     this.ext = extOf(name);
     this.convertedFrom = null;
-    const wb = new ExcelJS.Workbook();
+    let wb = new ExcelJS.Workbook();
 
     const viaSheetJS = () => {
       const src = XLSX.read(buf, { type: 'array', cellDates: true, cellStyles: true });
       return XLSX.write(src, { bookType: 'xlsx', type: 'array' });
     };
 
+    this.lost = []; // parts of the file that won't survive saving, added to the risks
     if (this.ext === 'xlsx' || this.ext === 'xlsm') {
-      try {
-        await wb.xlsx.load(buf);
-      } catch (err) {
-        console.warn('DocDrop: ExcelJS could not read this file, using SheetJS instead', err);
+      const attempts = [
+        async () => buf,
+        async () => normalizeComments(buf),
+        async () => { const b = await withoutComments(buf); if (b) this.lost.push('comments'); return b; }
+      ];
+      let loaded = false;
+      for (const attempt of attempts) {
+        let bytes = null;
+        try { bytes = await attempt(); } catch { bytes = null; }
+        if (!bytes) continue;
+        try {
+          const fresh = new ExcelJS.Workbook();
+          await fresh.xlsx.load(bytes);
+          wb = fresh;
+          loaded = true;
+          break;
+        } catch (err) {
+          console.warn('DocDrop: ExcelJS could not read this version of the file', err);
+          this.lost = [];
+        }
+      }
+      if (!loaded) {
+        wb = new ExcelJS.Workbook();
         await wb.xlsx.load(viaSheetJS());
+        this.lost = ['formatting'];
         this.onStatus('Some formatting could not be read from this file.');
       }
       if (this.ext === 'xlsm') this.convertedFrom = 'xlsm';

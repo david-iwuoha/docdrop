@@ -129,7 +129,9 @@ export function sheetRisks(entries, ext) {
   const risks = [];
   if (has(/^xl\/(charts|chartsheets)\//i)) risks.push('charts');
   if (has(/^xl\/(pivotTables|pivotCache)\//i)) risks.push('pivot tables');
-  if (has(/^xl\/(drawings|media)\//i)) risks.push('pictures or shapes');
+  // DrawingML parts and media are pictures and shapes. (Comments use VML
+  // files in the same folder, which are not pictures.)
+  if (has(/^xl\/drawings\/[^/]+\.xml$/i) || has(/^xl\/media\//i)) risks.push('pictures or shapes');
   if (has(/^xl\/(slicers|slicerCaches|timelines|timelineCaches)\//i)) risks.push('slicers');
   if (has(/^xl\/externalLinks\//i)) risks.push('links to other workbooks');
   if (has(/^xl\/connections\.xml$/i)) risks.push('data connections');

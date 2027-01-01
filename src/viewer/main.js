@@ -274,7 +274,7 @@ async function openBuffer(buf, name, { handle = null, remember = true, draftKey 
       await v.load(buf, name);
       showOnly('sheetHost');
       state.view = v;
-      const risks = sheetRisks(check.entries, extensionOf(name));
+      const risks = [...new Set([...sheetRisks(check.entries, extensionOf(name)), ...(v.lost || [])])];
       if (risks.length) {
         state.copyOnly = true;
         notice(`This workbook has ${listWords(risks)}, which DocDrop can't keep when saving. To protect your original, saving will always create a new copy.`);

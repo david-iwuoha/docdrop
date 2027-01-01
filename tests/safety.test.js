@@ -76,6 +76,11 @@ describe('sheetRisks', () => {
     expect(risks).toEqual(['charts', 'pivot tables', 'pictures or shapes', 'macros']);
   });
 
+  it('does not mistake the comment drawing for a picture', () => {
+    expect(sheetRisks(e('xl/workbook.xml', 'xl/comments/comment1.xml', 'xl/drawings/commentsDrawing1.vml', 'xl/drawings/vmlDrawing1.vml'), 'xlsx')).toEqual([]);
+    expect(sheetRisks(e('xl/drawings/drawing1.xml'), 'xlsx')).toEqual(['pictures or shapes']);
+  });
+
   it('treats every .xlsm file as having macros', () => {
     expect(sheetRisks(e('xl/workbook.xml'), 'xlsm')).toEqual(['macros']);
   });

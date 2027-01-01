@@ -414,3 +414,15 @@ test('a fresh install opens the welcome page, which guides the setup', async ({ 
   expect(context.pages().length).toBe(tabsBefore);
   if (process.env.DOCDROP_SHOTS) await page.screenshot({ path: `${process.env.DOCDROP_SHOTS}/welcome.png`, fullPage: true });
 });
+
+test('keeps colours and comments in workbooks made by other tools', async ({ viewer }) => {
+  // Made with a Python library: its comment is stored where ExcelJS doesn't look.
+  const file = readFileSync(new URL('./files/budget-openpyxl.xlsx', import.meta.url));
+  await dropFile(viewer, 'budget.xlsx', file);
+  const title = viewer.locator('.grid td[data-r="1"][data-c="1"]');
+  await expect(title).toHaveText('DocDrop Test: Monthly Budget 2027');
+  const bg = await title.evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(bg).toBe('rgb(31, 58, 77)'); // slate title bar
+  await expect(viewer.locator('#notice')).toBeHidden(); // no false "pictures" warning
+  await expect(viewer.locator('#status')).not.toContainText('formatting could not be read');
+});
